@@ -311,7 +311,7 @@ public partial class App : Application
         if (changed(x => x.MenuBarEnabled) || changed(x => x.MenuBarAllDisplays) || changed(x => x.MenuBarAutoHide)) RebuildMenuBars();
 
         if (changed(x => x.DockEnabled) || changed(x => x.DockIconSize) || changed(x => x.DockMagnification)
-            || changed(x => x.DockMagnifiedSize) || changed(x => x.DockAutoHide))
+            || changed(x => x.DockMagnifiedSize) || changed(x => x.DockAutoHide) || changed(x => x.DockCornerRadius))
             RebuildDock();
         else
             _dock?.RebuildItems(); // pins / running-apps / All Apps item
@@ -341,6 +341,7 @@ public partial class App : Application
         if (changed(x => x.WindowControlsEnabled) || changed(x => x.InjectWindowControls) || changed(x => x.WindowControlsPosition)
             || changed(x => string.Join(";", x.WindowControlsExcludedApps ?? new List<string>())))
             _hookInjector?.Apply();
+        if (!initial && changed(x => x.WindowControlsPosition)) _trafficLights?.Follow();
 
         _applied = Clone(s);
     }
@@ -479,6 +480,7 @@ public partial class App : Application
     /// <summary>Starts the background checks: shortly after start-up, then a few times a day.</summary>
     private void StartUpdateChecks()
     {
+        if (PackageIdentity.IsPackaged) return;   // the Microsoft Store updates this copy
         Updater.CleanUp();
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
         _updateTimer.Tick += async (_, _) =>
@@ -496,6 +498,8 @@ public partial class App : Application
     /// </summary>
     public async Task<string> CheckForUpdates(bool manual)
     {
+        if (PackageIdentity.IsPackaged)
+            return manual ? Loc.F("PearUI ({0}) is updated by the Microsoft Store.", Updater.Current.ToString(3)) : "";
         var s = SettingsStore.Current;
         if (!manual && !s.AutoCheckUpdates) return "";
         try

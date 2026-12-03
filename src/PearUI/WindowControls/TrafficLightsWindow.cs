@@ -13,13 +13,13 @@ namespace PearUI.WindowControls;
 
 /// <summary>
 /// macOS-style close / minimize / zoom buttons drawn in the title bar of the active window.
-/// Windows apps draw their own title bars, so this is an overlay that follows the window; the
-/// app's own Windows buttons remain at the right.
+/// An overlay for windows that do not have the in-app buttons.
 /// </summary>
 public sealed class TrafficLightsWindow : OverlayWindow
 {
     private const double Dot = 14, Gap = 9, PadX = 12, BarH = 32;
-    private static readonly double W = PadX + Dot * 3 + Gap * 2 + 8;
+    // Each button carries a trailing Gap margin (3 of them), so the strip must be wide enough for all three or the last dot is clipped.
+    private static readonly double W = PadX + (Dot + Gap) * 3 + 4;
 
     private IntPtr _target;
     private readonly List<(Ellipse Circle, Path Glyph, Color Base)> _buttons = new();
@@ -105,17 +105,10 @@ public sealed class TrafficLightsWindow : OverlayWindow
     private readonly System.Windows.Threading.DispatcherTimer _resample = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private readonly System.Windows.Threading.DispatcherTimer _handoff = new() { Interval = TimeSpan.FromMilliseconds(300) };
 
-    private void UpdateCover(Win32.RECT r, double s, bool show)
+    private void HideOverlays()
     {
-        // On the right the dots sit where the Windows buttons are, so those have to be covered (or they show through next to the dots).
-        if (!show || !(SettingsStore.Current.HideWindowsCaptionButtons || SettingsStore.Current.WindowControlsPosition == "Right"))
-        {
-            if (_cover?.IsVisible == true) _cover.Hide();
-            return;
-        }
-        _cover ??= new CaptionCoverWindow();
-        // Could not read the title bar (the Alt+Tab switcher is in front, say): look again in a moment, until it can be read.
-        if (!_cover.Cover(r, s, _target)) { _resample.Stop(); _resample.Start(); }
+        if (IsVisible) Hide();
+        if (_cover?.IsVisible == true) _cover.Hide();
     }
 
     private FrameworkElement MakeButton(Color fill, Color glyphColor, string glyph, bool filled, Action action)
@@ -154,29 +147,26 @@ public sealed class TrafficLightsWindow : OverlayWindow
 
     private void OnMoved(IntPtr hwnd) => Follow();
 
-    private void Follow()
+    internal void Follow()
     {
         _target = WindowTracker.Instance.ForegroundWindow;
         // PearUI's own windows (Finder) draw their own red, yellow and green buttons: a second set over them would double them.
         if (_target != IntPtr.Zero && Win32.GetWindowThreadProcessId(_target, out uint targetPid) != 0 && targetPid == (uint)Environment.ProcessId)
         {
-            if (IsVisible) Hide();
-            UpdateCover(default, 1, false);
+            HideOverlays();
             return;
         }
         // An app that already has buttons from inside (WindowHookInjector) does not need a second set.
         if (WindowHookInjector.IsHandledByHook(_target))
         {
-            if (IsVisible) Hide();
-            UpdateCover(default, 1, false);
+            HideOverlays();
             return;
         }
         // Task Manager and other programs running as administrator: Windows refuses the close and minimise PearUI would send them, so
         // dots there could not work. Leave their own Windows buttons alone.
-        if (WindowHookInjector.IsAboveUs(_target))
+        if (WindowHookInjector.IsAboveUs(_target) || WindowHookInjector.IsExcludedWindow(_target))
         {
-            if (IsVisible) Hide();
-            UpdateCover(default, 1, false);
+            HideOverlays();
             return;
         }
         // Games get no buttons or title-bar cover (a window over a full-screen game knocks it out of full screen).
@@ -184,38 +174,71 @@ public sealed class TrafficLightsWindow : OverlayWindow
             || GameDetector.IsGameProcess(_target)
             || WindowTracker.Instance.IsFullScreenOn(Win32.GetMonitorInfoFor(_target).rcMonitor))
         {
-            if (IsVisible) Hide();
-            UpdateCover(default, 1, false);
+            HideOverlays();
             return;
         }
 
-        var r = Win32.GetFrameBounds(_target);
-        // A maximised window shows only what is inside the work area, but many report frame bounds that still include the invisible
-        // border outside it: the dots would sit 8 pixels above the real title bar. Keep to the work area.
+        var frame = Win32.GetFrameBounds(_target);
+        var r = frame;
+        // Only the part of the window inside the work area is visible: a maximised window reports bounds that include the frame pushed
+        // off the screen, and any window can reach up under the menu bar. The title bar starts where the window becomes visible.
+        var workArea = Win32.GetMonitorInfoFor(_target).rcWork;
+        if (r.Top < workArea.Top) r.Top = workArea.Top;
         if (Win32.IsZoomed(_target))
         {
-            var work = Win32.GetMonitorInfoFor(_target).rcWork;
-            if (r.Top < work.Top) r.Top = work.Top;
-            if (r.Right > work.Right) r.Right = work.Right;
+            if (r.Left < workArea.Left) r.Left = workArea.Left;
+            if (r.Right > workArea.Right) r.Right = workArea.Right;
         }
         double s = Win32.GetScaleForMonitorRect(r);
-        if (r.Width < 220 * s || r.Height < 80 * s) { if (IsVisible) Hide(); UpdateCover(r, s, false); return; }
+        if (r.Width < 220 * s || r.Height < 80 * s) { HideOverlays(); return; }
 
-        ApplyLayout(SettingsStore.Current.WindowControlsPosition == "Right" ? Layout.Right : Layout.Left);
-        UpdateCover(r, s, true);
-        if (_target != _sampledFor && Control.MouseButtons == MouseButtons.None)
+        // The real height of the visible title bar (it differs per app, per DPI, and between restored and maximised windows), so the
+        // dots are centred in it and the cover never reaches into the app below it. Not looked at on screen while a button is held.
+        bool dragging = Control.MouseButtons != MouseButtons.None;
+        int barPx = TitleBarMetrics.VisibleHeight(_target, frame, r.Top, s, !dragging);
+        // Too little of the bar in view (its top is under the menu bar): the dots would hang over the app's content.
+        if (barPx < TitleBarMetrics.MinDip * s)
         {
-            _sampledFor = _target;
+            HideOverlays();
+            return;
+        }
+
+        var settings = SettingsStore.Current;
+        bool? buttonsRight = CaptionCoverWindow.ButtonsOnRight(_target, s, r, out var bounds);
+        bool fixedLeft = settings.WindowControlsPosition == "Left";
+        // An uncertain caption area or a fixed-right position across from the real buttons can hide app content.
+        if (buttonsRight is not bool right || (settings.WindowControlsPosition == "Right" && !right))
+        {
+            HideOverlays();
+            return;
+        }
+
+        ApplyLayout(right && !fixedLeft ? Layout.Right : Layout.Left);
+        bool targetChanged = _target != _sampledFor;
+        bool sampleAgain = false;
+        if (!fixedLeft || !right || settings.HideWindowsCaptionButtons)
+        {
+            _cover ??= new CaptionCoverWindow();
+            sampleAgain = !_cover.Cover(r, s, _target, right, bounds, barPx);
+        }
+        else if (_cover?.IsVisible == true) _cover.Hide();
+
+        if (sampleAgain || (targetChanged && !dragging))
+        {
             _resample.Stop();
             _resample.Start();
         }
+        _sampledFor = _target;
         if (!IsVisible) Show();
-        // Vertically centered in a standard ~32 DIP Windows title bar.
-        int y = r.Top + (int)Math.Round((32 - BarH) / 2 * s);
         int w = (int)Math.Ceiling(W * s);
-        // "Right" puts the buttons where the Windows buttons were, so they never cover app content.
         int x = _layout == Layout.Right ? r.Right - w - (int)(4 * s) : r.Left + 1;
-        PlacePx(x, Math.Max(r.Top, y), w, (int)Math.Ceiling(BarH * s));
+        int y = r.Top, h = barPx;   // the strip is the bar itself; its content is centred vertically
+        if (bounds.Height > 0 && (_layout == Layout.Right) == right) { y = bounds.Top; h = bounds.Height; }   // the real caption-button area
+        // Keep the dots on the screen: a window dragged partly off an edge must not carry them away with it.
+        var mon = Win32.GetMonitorInfoFor(_target).rcMonitor;
+        x = Math.Max(mon.Left, Math.Min(x, mon.Right - w));
+        y = Math.Max(mon.Top, Math.Min(y, mon.Bottom - h));
+        PlacePx(x, y, w, h);
     }
 
     private static bool HasCaption(IntPtr hwnd)

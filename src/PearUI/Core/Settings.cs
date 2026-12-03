@@ -71,6 +71,8 @@ public class AppSettings
     public bool ClockShowSeconds { get; set; }
     public bool ClockShowDate { get; set; } = true;
     public bool Clock24Hour { get; set; }
+    /// <summary>The clock sits in the middle of the menu bar instead of at its right end (it goes back there while it doesn't fit).</summary>
+    public bool ClockCentered { get; set; }
     public bool ShowBatteryPercent { get; set; } = true;
     public bool ClipboardHistory { get; set; } = true;
     /// <summary>Clipboard history also keeps copied images (encrypted, on this PC only). Off by default: screenshots can be private.</summary>
@@ -78,11 +80,15 @@ public class AppSettings
     /// <summary>More menu bar items (each can be switched off).</summary>
     public bool MenuBarShowBrightness { get; set; } = true;
     public bool MenuBarShowDisks { get; set; } = true;
+    /// <summary>A chip with the current input method (中 / 英 / EN…) in the status items; click it to switch an IME between its native mode and letters.</summary>
+    public bool MenuBarShowInputSource { get; set; }
     public List<string> MenuBarOrder { get; set; } = new();
     public List<string> MenuBarHidden { get; set; } = new();
     public bool MenuBarShowNotifications { get; set; } = true;
     /// <summary>Windows notifications show in PearUI's own banners and list instead of Windows' pop-ups.</summary>
     public bool CustomNotifications { get; set; } = true;
+    /// <summary>"Sonoma" (default): the banner looks like current macOS (rounder, translucent, no time, two lines of text). "BigSur": the older look.</summary>
+    public string NotificationStyle { get; set; } = "Sonoma";
     public bool MenuBarShowPrivacy { get; set; } = true;
 
     // macOS-style icons from macOSicons.com (each person uses their own free API key)
@@ -123,6 +129,13 @@ public class AppSettings
     // Dock
     public bool DockEnabled { get; set; } = true;
     public double DockIconSize { get; set; } = 48;
+    /// <summary>
+    /// Corner radius of the Dock plate in DIPs. -1 = automatic (the look PearUI always had). 0 to 50 sets it; a very large value
+    /// (the "Capsule" button stores 999) is cut down to half the plate's height, so the ends stay round at any icon size.
+    /// Windows rounds the blur behind the Dock by a fixed amount and cannot clip it to another shape, so any radius set here draws the
+    /// Dock without the blur (a clean tinted plate, the same at every value). Only the automatic setting keeps the blur.
+    /// </summary>
+    public double DockCornerRadius { get; set; } = -1;
     public bool DockMagnification { get; set; } = true;
     public double DockMagnifiedSize { get; set; } = 80;
     public bool DockAutoHide { get; set; } = true;
@@ -146,6 +159,11 @@ public class AppSettings
 
     // Desktop: Stage Manager & Hot Corners
     public bool StageManager { get; set; }
+    /// <summary>
+    /// The Stage Manager strip slides in only when the pointer is pushed against the left edge of the screen. When off, it also stays
+    /// visible whenever the window in front does not reach the strip (on the empty desktop, or while a menu such as the pear menu is open).
+    /// </summary>
+    public bool StageStripOnlyAtEdge { get; set; } = true;
     public string HotCornerTopLeft { get; set; } = "None";
     public string HotCornerTopRight { get; set; } = "None";
     public string HotCornerBottomLeft { get; set; } = "Mission Control";
@@ -166,8 +184,8 @@ public class AppSettings
 
     // Windows
     public bool WindowControlsEnabled { get; set; } = true;
-    /// <summary>"Left" (macOS) or "Right" (in place of the Windows buttons, never covers app content).</summary>
-    public string WindowControlsPosition { get; set; } = "Right";
+    /// <summary>"Auto" follows the window's caption buttons. "Left" and "Right" request a fixed side.</summary>
+    public string WindowControlsPosition { get; set; } = "Auto";
     /// <summary>
     /// Draw the buttons from inside each app (a small DLL PearUI loads into ordinary apps), so every window has them, not only the
     /// active one. Needs <see cref="WindowControlsEnabled"/>. Games are never touched.
@@ -227,7 +245,7 @@ public static class SettingsStore
     }
 
     /// <summary>Bump when a default changes in a way that existing settings files must follow (see <see cref="Migrate"/>).</summary>
-    private const int CurrentVersion = 2;
+    private const int CurrentVersion = 3;
 
     /// <summary>
     /// A new default only reaches people who have no settings file yet: everyone upgrading keeps the value an older version saved.
@@ -255,6 +273,10 @@ public static class SettingsStore
             Current.DockEnabled = true;
             Current.HideTaskbar = true;
         }
+
+        // v3: the old "Right" setting meant replacing Windows' buttons. Follow them on mirrored windows too.
+        if (Current.SettingsVersion < 3 && Current.WindowControlsPosition == "Right")
+            Current.WindowControlsPosition = "Auto";
 
         Current.SettingsVersion = CurrentVersion;
         Save(raiseEvent: false);

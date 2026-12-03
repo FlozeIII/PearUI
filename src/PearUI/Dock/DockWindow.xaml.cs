@@ -62,7 +62,11 @@ public partial class DockWindow : OverlayWindow
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
     private readonly Forms.Screen _screen;
-    private readonly DockBackdropWindow _backdrop = Backdrop.BlurAvailable ? new DockBackdropWindow() : null;
+    private static double ConfiguredRadius => SettingsStore.Current.DockCornerRadius;
+    // Windows rounds the blur by a fixed 8 DIP and cannot clip it to another shape, so the blur only fits the default plate. Any radius
+    // the user picks gets the same look at every value: the clean tinted plate, drawn by PearUI, without the blur.
+    private static bool BlurFitsRadius => ConfiguredRadius < 0;
+    private readonly DockBackdropWindow _backdrop = Backdrop.BlurAvailable && BlurFitsRadius ? new DockBackdropWindow() : null;
     private readonly Dictionary<string, ItemView> _views = new();
     private List<Item> _items = new();
     private AppBar _appBar;
@@ -125,6 +129,11 @@ public partial class DockWindow : OverlayWindow
         _edgeTimer.Tick += (_, _) => EdgeTick();
         _slowTimer.Tick += (_, _) => SlowTick();
         ThemeManager.ThemeChanged += OnThemeChanged;
+        if (_backdrop == null && Backdrop.BlurAvailable)
+        {
+            // A chosen corner radius: no blur window behind the plate, so the plate is the glass itself (see ThemeManager).
+            Plate.SetResourceReference(Border.BackgroundProperty, "Brush.DockPlateGlass");
+        }
     }
 
     /// <summary>Shows the blurred backdrop and the dock above it.</summary>
@@ -526,7 +535,10 @@ public partial class DockWindow : OverlayWindow
         Plate.Height = PlateHeight;
         // With real blur the radius must match what DWM can clip (see DockBackdropWindow);
         // the see-through fallback is drawn entirely by WPF and can be rounder.
-        Plate.CornerRadius = new CornerRadius(_backdrop != null ? DockBackdropWindow.PlateRadius : Math.Min(18, PlateHeight * 0.3));
+        double radius = ConfiguredRadius < 0
+            ? (_backdrop != null ? DockBackdropWindow.PlateRadius : Math.Min(18, PlateHeight * 0.3))
+            : Math.Min(ConfiguredRadius, PlateHeight / 2);   // never more than a capsule
+        Plate.CornerRadius = new CornerRadius(radius);
 
         double zoneTop = plateBottom - (mag + Pad * 2 + DotSpace) - 8;
         Canvas.SetLeft(HoverZone, x0 - 24);
@@ -717,7 +729,7 @@ public partial class DockWindow : OverlayWindow
             return;
         }
 
-        if (_concealed && atEdge) SetConcealed(false);
+        if (_concealed && atEdge) { KeepOnTop(); SetConcealed(false); }
         else if (!_concealed && !_mouseInside && !_menuOpen && _preview == null &&
                  (DateTime.Now - _lastInside).TotalMilliseconds > 700 && (p.Y < plateTopPx || !onScreen))
             SetConcealed(true);
@@ -770,9 +782,23 @@ public partial class DockWindow : OverlayWindow
         }
     }
 
+    /// <summary>
+    /// The Dock is a topmost window, but a normal window (a maximised browser, say) can still end up above it, and then the Dock slides up
+    /// behind that window and never shows. Putting it on top again is what a switch of virtual desktop does by accident. Only done when a
+    /// visible window that is not topmost really is above the Dock, so it never reshuffles the other topmost surfaces of PearUI.
+    /// </summary>
+    private void KeepOnTop()
+    {
+        if (!IsVisible || _fullScreenHidden) return;
+        // The blur window first, then the Dock: each goes just above the normal windows and no higher (see OverlayWindow.RaiseIfCovered).
+        _backdrop?.RaiseIfCovered();
+        RaiseIfCovered();
+    }
+
     private void SlowTick()
     {
         CheckFullScreen();
+        KeepOnTop();
 
         // Recycle Bin: switch between empty/full icons.
         var info = new Win32.SHQUERYRBINFO { cbSize = Marshal.SizeOf<Win32.SHQUERYRBINFO>() };
@@ -834,6 +860,9 @@ public partial class DockWindow : OverlayWindow
     {
         string target = it.Pin?.Target ?? it.LaunchTarget ?? it.Running?.IconSource;
         if (target == null) return;
+        // An app that closed to the tray is still running with no window to show: click its tray icon instead of starting it again.
+        string exe = it.Pin?.ExePath ?? AppCatalog.ResolveAppsFolderPath(target);
+        if (exe != null && TrayActivator.RestoreOrFallback(exe, () => Launch.Open(target))) { Bounce(it); return; }
         Launch.Open(target);
         Bounce(it);
     }
@@ -1031,4 +1060,5 @@ internal sealed class DockBackdropWindow : OverlayWindow
 
     public const double PlateRadius = 14;
     public const double Inset = 2;
+
 }
