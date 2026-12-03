@@ -83,6 +83,7 @@ public partial class DockWindow : OverlayWindow
     private DateTime _animateUntil;
     private bool _concealed;
     private bool _fullScreenHidden;
+    private const double RevealBandDip = 8;
     private double _scale = 1;
     private int _winLeftPx, _winTopPx;
     private long _trashCount = -1;
@@ -738,7 +739,8 @@ public partial class DockWindow : OverlayWindow
         if (!S.DockAutoHide || _fullScreenHidden) return;
         Win32.GetCursorPos(out var p);
         bool onScreen = p.X >= _screen.Bounds.Left && p.X < _screen.Bounds.Right;
-        bool atEdge = onScreen && p.Y >= _screen.Bounds.Bottom - 2;
+        // 8 DIP, not 2 px: a window's resize border (4-8 px) covers the last pixels of the screen, so the pointer rarely lands on them.
+        bool atEdge = onScreen && p.Y >= _screen.Bounds.Bottom - Math.Max(2, (int)Math.Round(RevealBandDip * _scale));
         int plateTopPx = _winTopPx + (int)((WindowHeightDip - BottomMargin - PlateHeight - 20) * _scale);
 
         // Nothing to make room for (empty desktop, everything minimized): keep the Dock showing.
