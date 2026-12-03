@@ -115,7 +115,6 @@ public static class WindowAnimator
             while (Snaps.Count > MaxPictures)
             {
                 var drop = Snaps.OrderBy(kv => Win32.IsIconic(kv.Key) ? 1 : 0).ThenBy(kv => kv.Value.At).First().Key;
-                Trace($"dropped picture of {drop}");
                 Snaps.Remove(drop);
             }
         }
@@ -161,16 +160,9 @@ public static class WindowAnimator
             }
     }
 
-    private static string[] SnapKeys() { lock (Snaps) return Snaps.Select(kv => $"{kv.Key}@{(int)(DateTime.Now - kv.Value.At).TotalSeconds}s").ToArray(); }
-
-    private static void Trace(string text)
-    {
-        try { System.IO.File.AppendAllText(System.IO.Path.Combine(SettingsStore.Folder, "animation.log"), $"{DateTime.Now:T} {text}{Environment.NewLine}"); } catch { }
-    }
-
     private static void Prime(IntPtr hwnd)
     {
-        if (!CanAnimate(hwnd) || IsPlaying) { Trace($"prime {hwnd}: skipped (can animate: {CanAnimate(hwnd)}, playing: {IsPlaying})"); return; }
+        if (!CanAnimate(hwnd) || IsPlaying) return;
         if (hwnd == IntPtr.Zero) return;
         Win32.RECT frame;
         try { frame = Win32.GetFrameBounds(hwnd); } catch { return; }
@@ -185,10 +177,9 @@ public static class WindowAnimator
                 {
                     if (!Win32.IsWindow(hwnd) || Win32.IsIconic(hwnd)) return;
                     var picture = Capture(hwnd, frame);
-                    Trace($"prime {hwnd}: " + (picture != null ? "kept" : "capture failed"));
                     if (picture != null) Remember(hwnd, picture, frame);
                 }
-                catch (Exception ex) { Trace($"prime {hwnd}: {ex.Message}"); }
+                catch { }
             }, System.Windows.Threading.DispatcherPriority.Background);
         }
         catch { }
@@ -242,7 +233,6 @@ public static class WindowAnimator
                 Snaps.TryGetValue(hwnd, out snap);   // kept: the window may be minimised again without PearUI seeing it
         if (snap == null || DateTime.Now - snap.At > TimeSpan.FromHours(6))
         {
-            Trace($"restore {hwnd}: no picture ({Win32.GetProcessPath(Win32.GetWindowThreadProcessId(hwnd, out uint _p) == 0 ? 0 : _p)} anim={SettingsStore.Current.WindowAnimations} eff={Efficiency.Active} iconic={Win32.IsIconic(hwnd)} above={WindowHookInjector.IsAboveUs(hwnd)} kept=[{string.Join(",", SnapKeys())}])");
             PlainRestore(); return;
         }
 
