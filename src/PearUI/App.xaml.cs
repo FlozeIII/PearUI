@@ -176,6 +176,7 @@ public partial class App : Application
         Guard("caption buttons", () => _captionHider = new WindowControls.CaptionButtonHider());
         Guard("window controls hook", () => _hookInjector = new WindowControls.WindowHookInjector());
         Guard("window animations", WindowControls.WindowAnimator.Warm);
+        Guard("window animation pictures", WindowControls.WindowAnimator.StartPriming);
 
         SettingsStore.Changed += () => Dispatcher.BeginInvoke(() => ApplySettings(false));
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(OnDisplaysChanged);

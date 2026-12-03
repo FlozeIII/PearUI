@@ -96,21 +96,134 @@ public static class WindowAnimator
         bool last;
         lock (Busy) { Busy.Remove(hwnd); last = Busy.Count == 0; }
         // The window list was not refreshed during the animation: catch up once.
-        if (last) try { System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => WindowTracker.Instance.Refresh()); } catch { }
+        if (last) try { System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { WindowTracker.Instance.Refresh(); _primeTimer?.Stop(); _primeTimer?.Start(); }); } catch { }
     }
 
     // ---------- opening a minimised window again: the genie in reverse
     // A minimised window can't be photographed, so the picture from when it was minimised is kept and played backwards.
     private sealed record Snap(BitmapSource Picture, Win32.RECT Frame, DateTime At);
     private static readonly Dictionary<IntPtr, Snap> Snaps = new();
+    private const int MaxPictures = 8;
 
     private static void Remember(IntPtr hwnd, BitmapSource picture, Win32.RECT frame)
     {
         lock (Snaps)
         {
             Snaps[hwnd] = new Snap(picture, frame, DateTime.Now);
-            while (Snaps.Count > 8) Snaps.Remove(Snaps.OrderBy(kv => kv.Value.At).First().Key);   // pictures are big: keep a few
+            foreach (var gone in Snaps.Keys.Where(h => !Win32.IsWindow(h)).ToList()) Snaps.Remove(gone);
+            // Pictures are big: keep a few. A window that is minimised is the one that will be needed, so those go last.
+            while (Snaps.Count > MaxPictures)
+            {
+                var drop = Snaps.OrderBy(kv => Win32.IsIconic(kv.Key) ? 1 : 0).ThenBy(kv => kv.Value.At).First().Key;
+                Trace($"dropped picture of {drop}");
+                Snaps.Remove(drop);
+            }
         }
+    }
+
+    // A window minimised any other way (its own button, Win+Down, a shortcut) is never photographed by Minimize above, so on opening it
+    // again there is no picture to play and it just appears. Photograph the window in front once it has stayed there a moment, so there
+    // is always a recent picture to play.
+    private static System.Windows.Threading.DispatcherTimer _primeTimer;
+
+    public static void StartPriming()
+    {
+        if (_primeTimer != null) return;
+        _primeTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+        _primeTimer.Tick += (_, _) => { _primeTimer.Stop(); Prime(WindowTracker.Instance.ForegroundWindow); };
+        WindowTracker.Instance.ForegroundChanged += () =>
+        {
+            _primeTimer.Stop(); _primeTimer.Start();
+            // A window minimised right after it came to the front must already have a picture.
+            var fg = WindowTracker.Instance.ForegroundWindow;
+            bool has; lock (Snaps) has = Snaps.ContainsKey(fg);
+            if (!has) Prime(fg);
+        };
+        WindowTracker.Instance.ForegroundMoved += _ => { _primeTimer.Stop(); _primeTimer.Start(); };
+        WindowTracker.Instance.AppsChanged += () => { try { PrimeMissing(); } catch { } };
+        PrimeMissing();
+    }
+
+    /// <summary>Windows that were open before PearUI started, or came up behind others, have never been in front: photograph a few.</summary>
+    private static void PrimeMissing()
+    {
+        int room;
+        lock (Snaps) room = MaxPictures - 2 - Snaps.Count;
+        if (room <= 0) return;
+        foreach (var app in WindowTracker.Instance.Apps.ToList())
+            foreach (var w in app.Windows.ToList())
+            {
+                if (w.Minimized) continue;
+                bool has; lock (Snaps) has = Snaps.ContainsKey(w.Hwnd);
+                if (has) continue;
+                Prime(w.Hwnd);
+                if (--room <= 0) return;
+            }
+    }
+
+    private static string[] SnapKeys() { lock (Snaps) return Snaps.Select(kv => $"{kv.Key}@{(int)(DateTime.Now - kv.Value.At).TotalSeconds}s").ToArray(); }
+
+    private static void Trace(string text)
+    {
+        try { System.IO.File.AppendAllText(System.IO.Path.Combine(SettingsStore.Folder, "animation.log"), $"{DateTime.Now:T} {text}{Environment.NewLine}"); } catch { }
+    }
+
+    private static void Prime(IntPtr hwnd)
+    {
+        if (!CanAnimate(hwnd) || IsPlaying) { Trace($"prime {hwnd}: skipped (can animate: {CanAnimate(hwnd)}, playing: {IsPlaying})"); return; }
+        if (hwnd == IntPtr.Zero) return;
+        Win32.RECT frame;
+        try { frame = Win32.GetFrameBounds(hwnd); } catch { return; }
+        // A recent picture of the window where it still is does not need taking again.
+        lock (Snaps)
+            if (Snaps.TryGetValue(hwnd, out var old) && DateTime.Now - old.At < TimeSpan.FromSeconds(1)) return;
+        try
+        {
+            AnimDispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    if (!Win32.IsWindow(hwnd) || Win32.IsIconic(hwnd)) return;
+                    var picture = Capture(hwnd, frame);
+                    Trace($"prime {hwnd}: " + (picture != null ? "kept" : "capture failed"));
+                    if (picture != null) Remember(hwnd, picture, frame);
+                }
+                catch (Exception ex) { Trace($"prime {hwnd}: {ex.Message}"); }
+            }, System.Windows.Threading.DispatcherPriority.Background);
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// A window that is opening for the first time: it has been shown out of sight (so it could be photographed) and <paramref name="reveal"/>
+    /// moves it to its place. Plays the genie out of its Dock icon first; without animations it just calls reveal.
+    /// </summary>
+    public static void Open(IntPtr hwnd, int targetLeft, int targetTop, Action reveal)
+    {
+        if (!CanAnimate(hwnd)) { reveal(); return; }
+        lock (Busy) { if (!Busy.Add(hwnd)) { reveal(); return; } }
+        Win32.RECT frame, wr;
+        try { frame = Win32.GetFrameBounds(hwnd); GetWindowRectNative(hwnd, out wr); }
+        catch { Release(hwnd); reveal(); return; }
+        int dx = targetLeft - wr.Left, dy = targetTop - wr.Top;
+        var target = new Win32.RECT(frame.Left + dx, frame.Top + dy, frame.Right + dx, frame.Bottom + dy);
+        bool hasDock = App.Instance.TryGetDockIconCenter(hwnd, out var dock, out double dockWidth);
+        IntPtr anchor = App.Instance.DockZAnchor();
+        try
+        {
+            AnimDispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    var picture = Capture(hwnd, frame);
+                    if (picture == null) { Release(hwnd); App.Current.Dispatcher.BeginInvoke(reveal); return; }
+                    new Player(hwnd, false, target, picture, hasDock, dock, () => Release(hwnd), restore: true, activate: true, anchor: anchor, dockWidthPx: dockWidth,
+                               reveal: () => App.Current.Dispatcher.BeginInvoke(reveal)).Start();
+                }
+                catch (Exception ex) { Log(ex); Release(hwnd); App.Current.Dispatcher.BeginInvoke(reveal); }
+            });
+        }
+        catch (Exception ex) { Log(ex); Release(hwnd); reveal(); }
     }
 
     /// <summary>Brings a minimised window back out of its Dock icon; a plain restore when there is no picture to play.</summary>
@@ -126,8 +239,12 @@ public static class WindowAnimator
         Snap snap = null;
         if (SettingsStore.Current.WindowAnimations && !Efficiency.Active && Win32.IsWindow(hwnd) && Win32.IsIconic(hwnd) && !WindowHookInjector.IsAboveUs(hwnd))
             lock (Snaps)
-                if (Snaps.TryGetValue(hwnd, out snap)) Snaps.Remove(hwnd);
-        if (snap == null || DateTime.Now - snap.At > TimeSpan.FromHours(6)) { PlainRestore(); return; }
+                Snaps.TryGetValue(hwnd, out snap);   // kept: the window may be minimised again without PearUI seeing it
+        if (snap == null || DateTime.Now - snap.At > TimeSpan.FromHours(6))
+        {
+            Trace($"restore {hwnd}: no picture ({Win32.GetProcessPath(Win32.GetWindowThreadProcessId(hwnd, out uint _p) == 0 ? 0 : _p)} anim={SettingsStore.Current.WindowAnimations} eff={Efficiency.Active} iconic={Win32.IsIconic(hwnd)} above={WindowHookInjector.IsAboveUs(hwnd)} kept=[{string.Join(",", SnapKeys())}])");
+            PlainRestore(); return;
+        }
 
         lock (Busy) { if (!Busy.Add(hwnd)) return; }
         bool hasDock = App.Instance.TryGetDockIconCenter(hwnd, out var dock, out double dockWidth);   // UI thread only
@@ -293,6 +410,8 @@ public static class WindowAnimator
 
         private readonly bool _restore, _activate;
         private readonly IntPtr _anchor;   // the animation sits just below this window (the Dock); topmost when zero
+        private Action _reveal;   // a window opening for the first time: how it comes into place (in place of restoring it)
+        private volatile bool _revealed;
         private bool _restoreIssued, _shownSeen;
         private double _issuedAt, _shownAt;
 
@@ -300,8 +419,9 @@ public static class WindowAnimator
         private double _tw = 44, _slow = 1;   // Dock icon width in DIPs; 4.3 while Shift is held (slow motion)
 
         public Player(IntPtr hwnd, bool minimize, Win32.RECT frame, BitmapSource picture, bool hasDock, System.Windows.Point dock, Action done,
-                      bool restore = false, bool activate = false, IntPtr anchor = default, double dockWidthPx = 0)
+                      bool restore = false, bool activate = false, IntPtr anchor = default, double dockWidthPx = 0, Action reveal = null)
         {
+            _reveal = reveal;
             _dockWidthPx = dockWidthPx;
             _anchor = anchor;
             _restore = restore; _activate = activate;
@@ -445,23 +565,27 @@ public static class WindowAnimator
                 {
                     _restoreIssued = true;
                     _issuedAt = el;
-                    try
+                    if (_reveal != null) { _reveal(); _revealed = true; }
+                    else
                     {
-                        int on = 1;
-                        Win32.DwmSetWindowAttribute(_hwnd, 3 /*DWMWA_TRANSITIONS_FORCEDISABLED*/, ref on, sizeof(int));
+                        try
+                        {
+                            int on = 1;
+                            Win32.DwmSetWindowAttribute(_hwnd, 3 /*DWMWA_TRANSITIONS_FORCEDISABLED*/, ref on, sizeof(int));
+                        }
+                        catch { }
+                        Win32.ShowWindowAsync(_hwnd, Win32.SW_RESTORE);
                     }
-                    catch { }
-                    Win32.ShowWindowAsync(_hwnd, Win32.SW_RESTORE);
                 }
                 return;
             }
 
             // The picture stays until the window is back and has painted, or a second has gone by.
-            if (!_shownSeen && !Win32.IsIconic(_hwnd))
+            if (!_shownSeen && (_reveal != null ? _revealed : !Win32.IsIconic(_hwnd)))
             {
                 _shownSeen = true;
                 _shownAt = el;
-                if (_activate) Win32.ActivateWindow(_hwnd);
+                if (_activate && _reveal == null) Win32.ActivateWindow(_hwnd);
             }
             if ((_shownSeen && el - _shownAt > 120) || el - _issuedAt > 800) Finish();
         }

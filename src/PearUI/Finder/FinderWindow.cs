@@ -113,7 +113,12 @@ internal sealed class FinderWindow : Window
         if (_instance == null) _instance = new FinderWindow(path);
         else if (!string.IsNullOrEmpty(path)) _instance.NavigateTo(path);
         if (!_instance.IsVisible) _instance.Show();
-        if (_instance.WindowState == WindowState.Minimized) _instance.WindowState = WindowState.Normal;
+        if (_instance.WindowState == WindowState.Minimized)
+        {
+            // Out of the Dock with the genie; the animation brings the window to the front when it ends.
+            PearUI.WindowControls.WindowAnimator.Restore(_instance.Handle, activate: true);
+            return;
+        }
         Win32.ActivateWindow(_instance.Handle);
         _instance.Activate();
         _instance._list.Focus();
@@ -169,6 +174,55 @@ internal sealed class FinderWindow : Window
                 if (command.StartsWith("go:")) f.NavigateTo(command.Substring(3));
                 break;
         }
+    }
+
+    /// <summary>A click on Finder's Dock icon: opens or shows it; when it is already the window in front, it goes into the Dock.</summary>
+    public static void DockClick()
+    {
+        var f = _instance;
+        if (f == null) _instance = f = new FinderWindow(null);
+        if (!f.IsVisible) f.OpenWithGenie();
+        else if (f.WindowState != WindowState.Minimized && (f.IsActive || Win32.GetForegroundWindow() == f.Handle))
+            PearUI.WindowControls.WindowAnimator.Minimize(f.Handle);
+        else ShowOrActivate();
+    }
+
+    /// <summary>
+    /// Opens the window out of its Dock icon: it is shown out of sight, photographed, and moved to its place as the genie ends.
+    /// </summary>
+    private void OpenWithGenie()
+    {
+        bool placed = !double.IsNaN(Left) && !double.IsNaN(Top) && Left > -10000;
+        double l = Left, t = Top;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        ShowActivated = false;
+        Left = -20000; Top = 0;
+        Show();
+        var wait = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(120) };   // let it draw once
+        wait.Tick += (_, _) =>
+        {
+            wait.Stop();
+            var h = Handle;
+            if (h == IntPtr.Zero || !IsVisible) return;
+            Win32.GetWindowRect(h, out var wr);
+            int tx, ty;
+            if (placed) { double k = VisualTreeHelper.GetDpi(this).DpiScaleX; tx = (int)Math.Round(l * k); ty = (int)Math.Round(t * k); }
+            else
+            {
+                var wa = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
+                tx = wa.Left + (wa.Width - wr.Width) / 2; ty = wa.Top + (wa.Height - wr.Height) / 2;
+            }
+            PearUI.WindowControls.WindowAnimator.Open(h, tx, ty, () =>
+            {
+                if (!IsVisible) return;
+                Win32.SetWindowPos(h, IntPtr.Zero, tx, ty, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+                ShowActivated = true;
+                Win32.ActivateWindow(h);
+                Activate();
+                _list.Focus();
+            });
+        };
+        wait.Start();
     }
 
     /// <summary>The Win+E behaviour: opens Finder, or hides it again when it is the window in front. A hidden Finder keeps its place.</summary>

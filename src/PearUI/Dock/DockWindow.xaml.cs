@@ -855,7 +855,7 @@ public partial class DockWindow : OverlayWindow
         // The File Explorer icon opens Finder while Win+E does (Settings → General).
         if (SettingsStore.Current.FinderOnWinE && it.Pin?.Target is { } pinTarget && string.Equals(System.IO.Path.GetFileName(pinTarget), "explorer.exe", StringComparison.OrdinalIgnoreCase))
         {
-            PearUI.Finder.FinderWindow.ShowOrActivate();
+            PearUI.Finder.FinderWindow.DockClick();
             return;
         }
 
