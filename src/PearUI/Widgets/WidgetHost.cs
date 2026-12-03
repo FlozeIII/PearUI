@@ -65,6 +65,11 @@ public sealed class WidgetHost
         _lastForeground = IntPtr.Zero;
         _fullScreen = FullScreenGuard.IsFullScreenAppActive();
         SystemEvents.SessionSwitch += OnSessionSwitch;
+        SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
+        _workAreas = WorkAreaSignature();
+        // The menu bar and Dock reserve their space a moment after sign-in; positions saved as fractions of the work area
+        // must be worked out again once it has its final size, or widgets land under the menu bar.
+        foreach (int ms in new[] { 2000, 6000 }) RelayoutLater(ms);
         WindowTracker.Instance.ForegroundChanged += OnForegroundChanged;
         WindowTracker.Instance.ForegroundMoved += OnForegroundMoved;
         // WindowTracker skips PearUI's own windows, so a PearUI window coming to the front from the desktop (Settings opened
@@ -92,6 +97,8 @@ public sealed class WidgetHost
         _running = false;
         Efficiency.Changed -= OnEfficiencyChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
+        SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
+        _raisedWatch?.Stop();
         WindowTracker.Instance.ForegroundChanged -= OnForegroundChanged;
         WindowTracker.Instance.ForegroundMoved -= OnForegroundMoved;
         if (Application.Current != null) Application.Current.Activated -= OnAppActivated;
@@ -111,6 +118,49 @@ public sealed class WidgetHost
         CloseAll();
         Sync();
         Schedule();
+    }
+
+    private string _workAreas = "";
+    private DispatcherTimer _raisedWatch;
+
+    private static string WorkAreaSignature() =>
+        string.Join(";", Forms.Screen.AllScreens.Select(s => $"{s.DeviceName}|{s.WorkingArea}"));
+
+    /// <summary>Windows reports a changed work area (a menu bar or Dock reserving space) as a settings change.</summary>
+    private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e) => RelayoutLater(300);
+
+    private void RelayoutLater(int ms)
+    {
+        var t = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(ms) };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            if (!_running || _windows.Any(w => w.IsDragging)) return;
+            string now = WorkAreaSignature();
+            if (now == _workAreas) return;
+            _workAreas = now;
+            Relayout();
+        };
+        t.Start();
+    }
+
+    /// <summary>While widgets are lifted above the desktop (Show Desktop), make sure they drop back once an app is in front.</summary>
+    private void WatchRaised()
+    {
+        _raisedWatch ??= new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
+        _raisedWatch.Tick -= OnRaisedWatch;
+        _raisedWatch.Tick += OnRaisedWatch;
+        _raisedWatch.Start();
+    }
+
+    private void OnRaisedWatch(object sender, EventArgs e)
+    {
+        var raised = _windows.Where(w => !w.IsClosed && w.Raised).ToList();
+        if (!_running || raised.Count == 0) { _raisedWatch.Stop(); return; }
+        IntPtr fg = Win32.GetForegroundWindow();
+        string cls = fg == IntPtr.Zero ? "" : Win32.GetClass(fg);
+        if (cls is "Progman" or "WorkerW") return;
+        foreach (var w in raised) w.SendToBottom();
     }
 
     /// <summary>Puts every widget back on its display after displays, resolutions or scaling changed.</summary>
@@ -471,6 +521,7 @@ public sealed class WidgetHost
     {
         foreach (var w in _windows)
             if (!w.IsClosed && (!w.Raised || w.IsBelow(desktop))) w.RaiseAboveDesktop();
+        WatchRaised();
     }
 
     /// <summary>A full-screen app that leaves full screen (F11 again) only moves; check only while paused for it.</summary>
