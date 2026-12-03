@@ -156,6 +156,7 @@ internal sealed class WidgetWindow : OverlayWindow
         _dragging = false;
         if (IsMouseCaptured) ReleaseMouseCapture();
         if (moved) WidgetHost.Instance.Drop(this);
+        else Body.OnClick();
     }
 
     // ---------- menu ----------

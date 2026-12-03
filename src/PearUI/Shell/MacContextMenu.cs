@@ -290,6 +290,9 @@ public sealed class MacContextMenu : IDisposable
         if (desktop)
         {
             list.Add(null);
+            list.Add(new GlassMenu.Entry("Add Widget", Sub: WidgetMenu));
+            list.Add(Item(Widgets.WidgetHost.EditWidgetsText, () => App.Instance.ShowSettings("Desktop")));
+            list.Add(null);
             list.Add(Item("Change Wallpaper…", () => Launch.Settings("personalization-background")));
             list.Add(Item("Display Settings…", () => Launch.Settings("display")));
         }
@@ -299,6 +302,19 @@ public sealed class MacContextMenu : IDisposable
         }
         list.Add(null);
         list.Add(Item("Show More Options…", () => Replay(true), "Shift+Right-click"));
+        return list;
+    }
+
+    /// <summary>The widget picker: one entry per widget kind, so new kinds show up here without changing the desktop menu.</summary>
+    private List<GlassMenu.Entry> WidgetMenu()
+    {
+        var list = new List<GlassMenu.Entry>();
+        foreach (var kind in Widgets.WidgetLayout.Kinds)
+        {
+            string k = kind;
+            string name = k switch { "Stats" => "System Stats", "Year" => "Year Progress", "SpeedTest" => "Speed Test", _ => k };
+            list.Add(Item(name, () => AddWidget(k)));
+        }
         return list;
     }
 
@@ -318,6 +334,23 @@ public sealed class MacContextMenu : IDisposable
     }
 
     // ---------- actions ----------
+    /// <summary>Adds a desktop widget, turning widgets on first if they are off.</summary>
+    private static void AddWidget(string kind)
+    {
+        try
+        {
+            var host = Widgets.WidgetHost.Instance;
+            if (!SettingsStore.Current.WidgetsEnabled)
+            {
+                SettingsStore.Current.WidgetsEnabled = true;
+                host.Add(kind);
+                host.Apply();
+            }
+            else host.Add(kind);
+        }
+        catch (Exception ex) { Log("add widget failed: " + ex.Message); }
+    }
+
     private static void ShowProperties(string path)
     {
         try { Process.Start(new ProcessStartInfo(path) { Verb = "properties", UseShellExecute = true }); } catch { }

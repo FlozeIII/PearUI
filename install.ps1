@@ -48,6 +48,9 @@ if ($Uninstall) {
 
 Step 'Building PearUI (Release)'
 Stop-PearUI
+# Publishing over an older self-contained install (the Setup.exe one) leaves its runtime files (hostfxr.dll, coreclr.dll)
+# beside this framework-dependent build, and PearUI.exe then fails with ".NET not found". Start from an empty folder.
+if (Test-Path $installTo) { Remove-Item $installTo -Recurse -Force -ErrorAction Stop }
 & $dotnet publish $project -c Release -o $installTo --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 

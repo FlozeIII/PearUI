@@ -257,6 +257,12 @@ public sealed class WidgetHost
         "Calendar" => new CalendarWidget(size),
         "Battery" => new BatteryWidget(size),
         "Stats" => new StatsWidget(size),
+        "Date" => new DateWidget(size),
+        "Storage" => new StorageWidget(size),
+        "Year" => new YearWidget(size),
+        "Network" => new NetworkWidget(size),
+        "SpeedTest" => new SpeedTestWidget(size),
+        "Uptime" => new UptimeWidget(size),
         _ => null,
     };
 
