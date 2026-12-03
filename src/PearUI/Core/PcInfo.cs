@@ -496,6 +496,8 @@ public sealed class PcInfo
             {
                 if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
                 string desc = n.Description;
+                // Windows lists each filter driver bound to an adapter (WFP, QoS Packet Scheduler, Native MAC Layer) as its own interface; with USB tethering they swamp the list.
+                if (System.Text.RegularExpressions.Regex.IsMatch(desc, @"-(WFP|QoS|VPN|Npcap)|Filter-\d|LightWeight Filter|Packet Scheduler|Native MAC Layer|Wi-Fi Direct|Miniport|Pseudo", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
                 if (desc.Contains("Virtual", StringComparison.OrdinalIgnoreCase) || desc.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) || desc.Contains("VPN", StringComparison.OrdinalIgnoreCase)) continue;
                 string ip = n.GetIPProperties().UnicastAddresses
                     .FirstOrDefault(a => a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)?.Address.ToString() ?? "";
