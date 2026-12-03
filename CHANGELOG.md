@@ -5,6 +5,9 @@ All notable changes to PearUI are listed here. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Fixed
+- **One failing start-up step no longer leaves PearUI running with no menu bar or Dock.** *Why:* an error in any part of start-up (a hook, a widget, a setting) stopped everything after it, so the process stayed alive with nothing on screen (issue #63). Each step now runs on its own, and a failing one is written to `error.log` with its name.
+
+### Fixed
 - **Opening PearUI again while it is running shows Settings.** *Why:* the running copy was asked to open Settings, but the call failed (`TargetParameterCountException` in the error log) and nothing appeared. A test now catches this kind of call.
 
 ## [1.6.6] - 2026-12-03
