@@ -39,6 +39,9 @@ public class AppSettings
     /// <summary>The language of the text in PearUI: "System" (follow Windows), "en" or "pt".</summary>
     public string AppLanguage { get; set; } = "System";
     public string Theme { get; set; } = "System";   // System | Light | Dark
+
+    /// <summary>The quick tiles in the Control Center, in order (ids from ControlCenter.QuickTiles); null until the user edits them.</summary>
+    public List<string> ControlCenterTiles { get; set; }
     public string Accent { get; set; } = "System";  // System | Blue | Purple | Pink | Red | Orange | Yellow | Green | Graphite
     public bool UseBlur { get; set; } = true;
     /// <summary>How solid the PearUI Terminal window is (30 = very see-through, 100 = solid).</summary>
