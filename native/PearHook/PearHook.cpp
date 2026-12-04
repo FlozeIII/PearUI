@@ -427,6 +427,7 @@ bool SampleTitleBar(Lights* L, int innerEdge, int stripTop, float s, bool right)
         POINT a = { x, stripTop + visibleRows }, b = { farX, stripTop + visibleRows };
         if (GetAncestor(WindowFromPoint(a), GA_ROOT) != L->owner || GetAncestor(WindowFromPoint(b), GA_ROOT) != L->owner) break;
     }
+    if (visibleRows <= startRow) return false;   // nothing of this window is left to measure
     BITMAPINFO bi = {};
     bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     bi.bmiHeader.biWidth = width;

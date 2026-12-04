@@ -12,8 +12,11 @@ struct TitleBarPixels
     bool right;
 };
 
-// The four columns the measure looks at, counted from the side away from the strip. Glyphs and buttons in one column end the bar
-// too early: the measure looks at four.
+// A step in colour counts as an edge when the three colour channels differ by more than this in total.
+constexpr int StepDelta = 12;
+
+// The four columns the measure looks at: the one next to the strip (width - 1) and three further into the title bar, 18, 34 and 52 DIPs
+// away from it. Glyphs and buttons in one column end the bar too early: the measure looks at four.
 inline void TitleBarColumns(int width, float s, int out[4])
 {
     out[0] = width - 1;
@@ -23,8 +26,10 @@ inline void TitleBarColumns(int width, float s, int out[4])
 }
 
 // Pixel (column c, row j) of the block; column width - 1 is the one next to the strip.
+// The row is clamped into the block; an empty block (rows <= 0) gives its first pixel instead of reading before the buffer.
 inline const unsigned char* TitleBarPixel(const TitleBarPixels& px, int c, int j)
 {
+    if (px.rows <= 0) return px.bgra;
     j = j < 0 ? 0 : (j >= px.rows ? px.rows - 1 : j);
     return px.bgra + (j * px.width + (px.right ? c : px.width - 1 - c)) * 4;
 }
@@ -60,8 +65,8 @@ inline int MeasureTitleBarHeight(const TitleBarPixels& px, int startRow, float s
     {
         bool across = true;
         for (int c : columns)
-            if (TitleBarDelta(TitleBarPixel(px, c, j), TitleBarPixel(px, c, j + 1)) <= 12
-                || TitleBarDelta(TitleBarPixel(px, c, refRow), TitleBarPixel(px, c, j + 1)) <= 12) { across = false; break; }
+            if (TitleBarDelta(TitleBarPixel(px, c, j), TitleBarPixel(px, c, j + 1)) <= StepDelta
+                || TitleBarDelta(TitleBarPixel(px, c, refRow), TitleBarPixel(px, c, j + 1)) <= StepDelta) { across = false; break; }
         if (across) return ClampTitleBarHeight(j + 1, s, steam);
     }
     // Where the title bar ends: going down a column, the first sudden step in colour that then stays (a gradient, such as a Mica title
@@ -74,10 +79,10 @@ inline int MeasureTitleBarHeight(const TitleBarPixels& px, int startRow, float s
         // A sudden step that leaves the bar's colour for good. A 1-pixel border line between the bar and the panel below it (VS Code
         // has one) is a step too, and the bar ends before it, so the next rows only have to differ from the bar, not to be steady.
         for (int j = firstRow; j + 3 < px.rows; ++j)
-            if (TitleBarDelta(TitleBarPixel(px, c, j), TitleBarPixel(px, c, j + 1)) > 12
-                && TitleBarDelta(TitleBarPixel(px, c, refRow), TitleBarPixel(px, c, j + 1)) > 12
-                && TitleBarDelta(TitleBarPixel(px, c, refRow), TitleBarPixel(px, c, j + 2)) > 12
-                && TitleBarDelta(TitleBarPixel(px, c, refRow), TitleBarPixel(px, c, j + 3)) > 12) { end = j + 1; break; }
+            if (TitleBarDelta(TitleBarPixel(px, c, j), TitleBarPixel(px, c, j + 1)) > StepDelta
+                && TitleBarDelta(TitleBarPixel(px, c, refRow), TitleBarPixel(px, c, j + 1)) > StepDelta
+                && TitleBarDelta(TitleBarPixel(px, c, refRow), TitleBarPixel(px, c, j + 2)) > StepDelta
+                && TitleBarDelta(TitleBarPixel(px, c, refRow), TitleBarPixel(px, c, j + 3)) > StepDelta) { end = j + 1; break; }
         if (end < px.rows && end > barH) barH = end;   // a column that never saw the bar end tells us nothing
     }
     return ClampTitleBarHeight(barH ? barH : fallback, s, steam);

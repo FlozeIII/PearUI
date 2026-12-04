@@ -75,6 +75,31 @@ int main(int argc, char** argv)
             MeasureTitleBarHeight({ img.data(), w, 19, true }, 0, 1.0f, Fallback, false), Fallback);
     }
 
+    // An empty block (the rows were all covered by another window): no crash, no read before the buffer, and the fallback applies.
+    {
+        unsigned char one[4] = { 0, 0, 0, 255 };
+        const TitleBarPixels empty = { one, 57, 0, true };
+        Expect("Empty block: pixel access stays inside the buffer", TitleBarPixel(empty, 3, 5) == one, 1);
+        Expect("Empty block: fallback height", MeasureTitleBarHeight(empty, 0, 1.0f, Fallback, false), Fallback);
+    }
+
+    // The same bar at 125% and 150%: the edge row scales with the window, and the answer has to follow it.
+    for (float s : { 1.25f, 1.5f })
+    {
+        const int w = (int)(56 * s) + 1, h = (int)(60 * s + 0.5f), edge = (int)(30 * s);
+        std::vector<unsigned char> img(w * h * 4);
+        for (int j = 0; j < h; ++j)
+            for (int i = 0; i < w; ++i)
+            {
+                unsigned char v = j < edge ? 32 : 60;
+                unsigned char* p = &img[(j * w + i) * 4];
+                p[0] = p[1] = p[2] = v; p[3] = 255;
+            }
+        char name[96];
+        std::snprintf(name, sizeof(name), "Scale %.2f: bar ends where the panel starts", s);
+        Expect(name, MeasureTitleBarHeight({ img.data(), w, h, true }, 0, s, Fallback, false), edge);
+    }
+
     std::printf(failures ? "\n%d test(s) failed\n" : "\nAll tests passed\n", failures);
     return failures ? 1 : 0;
 }
