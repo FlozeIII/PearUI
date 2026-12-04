@@ -603,6 +603,25 @@ void Paint(Lights* L, int x, int y)
     DeleteDC(mem);
 }
 
+bool IsTopmost(HWND h) { return (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; }
+
+// The strip is an owned window, and Windows keeps owned windows above their owner. If an app moves its window with
+// SWP_NOOWNERZORDER, the window goes over its own strip, and the app's own caption buttons show again until something else
+// reorders the window. Put the strip back right above the window, in its band.
+void KeepAboveOwner(Lights* L)
+{
+    const UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    bool ownerTop = IsTopmost(L->owner);
+    if (IsTopmost(L->overlay) != ownerTop)
+        SetWindowPos(L->overlay, ownerTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+    HWND above = GetWindow(L->owner, GW_HWNDPREV);
+    if (above == L->overlay) return;
+    // Just below whatever is above the app's window, so the strip stays behind any window in front of the app. If that is a topmost
+    // window and the app's is not, at the top of the non-topmost band.
+    HWND after = above && IsTopmost(above) == ownerTop ? above : (ownerTop ? HWND_TOPMOST : HWND_TOP);
+    SetWindowPos(L->overlay, after, 0, 0, 0, 0, flags);
+}
+
 // Puts the strip where it belongs for the window's current place, or hides it.
 void Reposition(Lights* L, bool resample = false)
 {
@@ -767,6 +786,7 @@ void Reposition(Lights* L, bool resample = false)
 
     Paint(L, x, y);
     if (!IsWindowVisible(L->overlay)) ShowWindow(L->overlay, SW_SHOWNOACTIVATE);
+    KeepAboveOwner(L);
 }
 
 // ---------------------------------------------------------------- the strip's own window
