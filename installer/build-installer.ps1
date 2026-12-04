@@ -38,7 +38,7 @@ if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
 $built = (Get-Item (Join-Path $publish 'PearUI.exe')).VersionInfo.FileVersion
 if (-not $built.StartsWith($Version.Split('-')[0])) { throw "Version mismatch: asked for $Version but PearUI.exe is $built." }
 
-& $iscc "/DAppVersion=$Version" "/DSourceDir=$publish" (Join-Path $root 'installer\PearUI.iss')
+& $iscc "/DAppVersion=$Version" "/DAppVersionNumeric=$($Version.Split('-')[0])" "/DSourceDir=$publish" (Join-Path $root 'installer\PearUI.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed.' }
 
 $out = Join-Path $root "dist\PearUI-Setup-$Version.exe"
