@@ -61,7 +61,9 @@ jobs:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: 'b8bc1b38-eb37-4478-b328-8831e490cf02'
           project-slug: 'PearUI'
-          signing-policy-slug: 'release-signing'
+          # TEMPORARY: the self-signed test certificate, until SignPath imports the production certificate. Windows does not trust it, so
+          # SmartScreen still warns. When the production certificate is in, change this back to 'release-signing'.
+          signing-policy-slug: 'test-signing'
           github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: dist-signed
