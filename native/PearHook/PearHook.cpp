@@ -21,6 +21,7 @@
 #include <dwmapi.h>
 #include <emmintrin.h>
 #include "Shared.h"
+#include "TitleBarHeight.h"
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
@@ -417,6 +418,15 @@ bool SampleTitleBar(Lights* L, int innerEdge, int stripTop, float s, bool right)
 
     const int rows = (int)(60 * s + 0.5f);
     const int width = (int)(56 * s) + 1;   // include columns farther into the title bar to avoid sampling a single glyph
+    // Measure only the rows that really are this window. Another window in front of the lower part of the block (a normal window over a
+    // maximised one) has edges of its own, and its top border would pass for the line under the bar. Both ends of the block are checked.
+    const int farX = right ? x - (width - 1) : x + (width - 1);
+    int visibleRows = startRow;
+    for (; visibleRows < rows; ++visibleRows)
+    {
+        POINT a = { x, stripTop + visibleRows }, b = { farX, stripTop + visibleRows };
+        if (GetAncestor(WindowFromPoint(a), GA_ROOT) != L->owner || GetAncestor(WindowFromPoint(b), GA_ROOT) != L->owner) break;
+    }
     BITMAPINFO bi = {};
     bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     bi.bmiHeader.biWidth = width;
@@ -442,38 +452,14 @@ bool SampleTitleBar(Lights* L, int innerEdge, int stripTop, float s, bool right)
         if (screen) ReleaseDC(nullptr, screen);
         return false;
     }
-    const BYTE* col = (const BYTE*)bits;   // BGRA, top to bottom
-    auto atc = [&](int c, int j) {
-        j = j < 0 ? 0 : (j >= rows ? rows - 1 : j);
-        return col + (j * width + (right ? c : width - 1 - c)) * 4;
-    };
+    const TitleBarPixels px = { (const BYTE*)bits, width, visibleRows, right };
+    auto atc = [&](int c, int j) { return TitleBarPixel(px, c, j); };
     auto at = [&](int j) { return atc(width - 1, j); };   // the column next to the strip: the title-bar colour comes from here
-    auto delta = [&](const BYTE* a, const BYTE* b) {
-        return (a[0] > b[0] ? a[0] - b[0] : b[0] - a[0]) + (a[1] > b[1] ? a[1] - b[1] : b[1] - a[1]) + (a[2] > b[2] ? a[2] - b[2] : b[2] - a[2]);
-    };
 
     int refRow = startRow + (int)(3 * s);
-    // Where the title bar ends: going down a column, the first sudden step in colour that then stays (a gradient, such as a Mica title
-    // bar, changes a little with every row and is not an edge). Glyphs and buttons in a column end the bar too early, so look at four
-    // columns and take the tallest answer.
-    int barH = 0;
-    const int columns[4] = { width - 1, width - 1 - (int)(18 * s), width - 1 - (int)(34 * s), width - 1 - (int)(52 * s) };
-    for (int c : columns)
-    {
-        int end = rows;
-        // A sudden step that leaves the bar's colour for good. A 1-pixel border line between the bar and the panel below it (VS Code
-        // has one) is a step too, and the bar ends before it, so the next rows only have to differ from the bar, not to be steady.
-        for (int j = startRow + (int)(10 * s); j + 3 < rows; ++j)
-            if (delta(atc(c, j), atc(c, j + 1)) > 12 && delta(atc(c, refRow), atc(c, j + 1)) > 12
-                && delta(atc(c, refRow), atc(c, j + 2)) > 12 && delta(atc(c, refRow), atc(c, j + 3)) > 12) { end = j + 1; break; }
-        if (end < rows && end > barH) barH = end;   // a column that never saw the bar end tells us nothing
-    }
-    if (!barH) barH = (int)(RightH * s + 0.5f);
-    int lo = (int)(20 * s), hi = (int)(48 * s);
-    barH = barH < lo ? lo : (barH > hi ? hi : barH);
-    // Steam's title bar and the row below it have the same colour, so no edge shows where the bar ends, and the measured height comes out
-    // too short: the lower part of Steam's own button symbols stayed visible under the strip. Only Steam gets the height of its buttons.
-    if (L->steam && barH < (int)(32 * s + 0.5f)) barH = (int)(32 * s + 0.5f);
+    int barH = MeasureTitleBarHeight(px, startRow, s, (int)(RightH * s + 0.5f), L->steam);
+    int columns[4];
+    TitleBarColumns(width, s, columns);
 
     // The title-bar colour is what the very top of the bar looks like. Further down there can be a label, a button or a search box with a
     // colour of its own (Steam's account chip), but the top few rows are bar all the way. Several exact matches are needed; a noisy bar
