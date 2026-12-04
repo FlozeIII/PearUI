@@ -561,6 +561,15 @@ void Paint(Lights* L, int x, int y)
                     if (b == 0) g = Min(SegDist(u, v, -3.2f, -3.2f, 3.2f, 3.2f), SegDist(u, v, 3.2f, -3.2f, -3.2f, 3.2f));
                     else if (b == 1) g = SegDist(u, v, -3.4f, 0, 3.4f, 0);
                     if (b < 2) g = Clamp01(0.5f + (0.7f * 1.0f - g) * m.s);
+                    else if (IsZoomed(L->owner))
+                    {   // maximised: two small triangles pointing back in at the centre (macOS's "exit full screen")
+                        float a1 = -(u + v) * 0.7071f, b1 = (v - u) * 0.7071f;
+                        float m1 = Min(Min(3.6f - a1, a1 - 0.9f), (a1 - 0.9f) * 0.9f - Abs(b1));
+                        float a2 = (u + v) * 0.7071f, b2 = (u - v) * 0.7071f;
+                        float m2 = Min(Min(3.6f - a2, a2 - 0.9f), (a2 - 0.9f) * 0.9f - Abs(b2));
+                        float in = m1 > m2 ? m1 : m2;
+                        g = Clamp01(0.5f + in * m.s);
+                    }
                     else
                     {   // two small triangles pointing at the corners
                         float t1 = Min(Min(u + 3.6f, v + 3.6f), -2.4f - (u + v)) * 0.7071f;

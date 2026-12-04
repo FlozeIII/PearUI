@@ -15,7 +15,7 @@ if (-not $vs) { throw 'The C++ tools are missing. Install the "Desktop developme
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
 
 $exe = Join-Path $out 'TitleBarHeightTests.exe'
-cmd /c "`"$vcvars`" >nul && cl /nologo /EHsc /W4 /WX /Fo`"$out\\`" /Fe`"$exe`" `"$here\tests\TitleBarHeightTests.cpp`""
+cmd /c "`"$vcvars`" >nul && cl /nologo /utf-8 /EHsc /W4 /WX /Fo`"$out\\`" /Fe`"$exe`" `"$here\tests\TitleBarHeightTests.cpp`""
 if ($LASTEXITCODE -ne 0) { throw 'Compiling the PearHook tests failed.' }
 
 & $exe (Join-Path $here 'tests\fixtures')
