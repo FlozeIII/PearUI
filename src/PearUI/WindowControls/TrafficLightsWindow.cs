@@ -23,6 +23,11 @@ public sealed class TrafficLightsWindow : OverlayWindow
 
     private IntPtr _target;
     private readonly List<(Ellipse Circle, Path Glyph, Color Base)> _buttons = new();
+    // The green button's symbol: two triangles pointing out to the corners, and (when the window is maximised) pointing back in.
+    private const string ExpandGlyph = "M3.4,3.4 L7.2,3.4 L3.4,7.2 Z M8.6,8.6 L4.8,8.6 L8.6,4.8 Z";
+    private const string RestoreGlyph = "M5,5 L5,2 L2,5 Z M7,7 L7,10 L10,7 Z";
+    private static readonly Geometry ExpandGeometry = Frozen(ExpandGlyph), RestoreGeometry = Frozen(RestoreGlyph);
+    private Path? _zoomGlyph;
     private bool _hover;
 
     public TrafficLightsWindow()
@@ -44,7 +49,8 @@ public sealed class TrafficLightsWindow : OverlayWindow
         _min = MakeButton(Color.FromRgb(0xFE, 0xBC, 0x2E), Color.FromRgb(0x99, 0x57, 0x00),
             "M3,6 L9,6", false, () => WindowAnimator.Minimize(_target));
         _zoom = MakeButton(Color.FromRgb(0x28, 0xC8, 0x40), Color.FromRgb(0x00, 0x65, 0x00),
-            "M3.4,3.4 L7.2,3.4 L3.4,7.2 Z M8.6,8.6 L4.8,8.6 L8.6,4.8 Z", true, () => WindowTracker.ToggleZoom(_target));
+            ExpandGlyph, true, () => WindowTracker.ToggleZoom(_target));
+        _zoomGlyph = _buttons[^1].Glyph;   // the green button was added last
         panel.Children.Add(_close);
         panel.Children.Add(_min);
         panel.Children.Add(_zoom);
@@ -138,6 +144,13 @@ public sealed class TrafficLightsWindow : OverlayWindow
         return g;
     }
 
+    private static Geometry Frozen(string data)
+    {
+        var g = Geometry.Parse(data);
+        g.Freeze();
+        return g;
+    }
+
     private static Color Darken(Color c, double k) => Color.FromRgb((byte)(c.R * k), (byte)(c.G * k), (byte)(c.B * k));
 
     private void Refresh()
@@ -176,6 +189,13 @@ public sealed class TrafficLightsWindow : OverlayWindow
         {
             HideOverlays();
             return;
+        }
+
+        // The green button shows "expand" on a window that can still grow and "restore" on one that is already maximised.
+        if (_zoomGlyph != null)
+        {
+            var glyph = Win32.IsZoomed(_target) ? RestoreGeometry : ExpandGeometry;
+            if (!ReferenceEquals(_zoomGlyph.Data, glyph)) _zoomGlyph.Data = glyph;
         }
 
         var frame = Win32.GetFrameBounds(_target);
