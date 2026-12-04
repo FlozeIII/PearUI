@@ -83,6 +83,7 @@ public partial class DockWindow : OverlayWindow
     private DateTime _animateUntil;
     private bool _concealed;
     private bool _fullScreenHidden;
+    private const double RevealBandDip = 8;
     private double _scale = 1;
     private int _winLeftPx, _winTopPx;
     private long _trashCount = -1;
@@ -167,13 +168,18 @@ public partial class DockWindow : OverlayWindow
 
         WindowTracker.Instance.AppsChanged += RebuildItems;
         RebuildItems();
+        _edgeTimer.Interval = Efficiency.Interval(Poll.DockEdge);
         _edgeTimer.Start();
         _slowTimer.Start();
         SlowTick();
+        Efficiency.Changed += OnEfficiencyChanged;
     }
+
+    private void OnEfficiencyChanged() => _edgeTimer.Interval = Efficiency.Interval(Poll.DockEdge);
 
     private void OnClosed(object sender, EventArgs e)
     {
+        Efficiency.Changed -= OnEfficiencyChanged;
         WindowTracker.Instance.AppsChanged -= RebuildItems;
         ThemeManager.ThemeChanged -= OnThemeChanged;
         StopRendering();
@@ -184,11 +190,25 @@ public partial class DockWindow : OverlayWindow
         _backdrop?.Close();
     }
 
+    private bool _tilesDark = ThemeManager.IsDark;   // the theme the icon tiles were last drawn for
+
     private void OnThemeChanged() => Dispatcher.BeginInvoke(() =>
     {
         foreach (var v in _views.Values)
         {
             v.Dot?.SetResourceReference(Shape.FillProperty, "Brush.DockIndicator");
+        }
+        // Icon tiles are drawn dark in the dark theme (and light in the light one): redraw them.
+        if (_tilesDark == ThemeManager.IsDark) return;
+        _tilesDark = ThemeManager.IsDark;
+        ShellIcons.InvalidateAll();
+        foreach (var i in _items)
+        {
+            if (i.View?.Image == null) continue;
+            if (i.Kind == Kind.AllApps) i.View.Image.Source = AllAppsPicture();
+            else if (i.Kind == Kind.Trash) LoadIconAsync(i.View.Image, TrashParsingName, useCache: false);
+            else if (i.IconSource != null && i.Kind is Kind.App or Kind.Downloads)
+                LoadIconAsync(i.View.Image, AppCatalog.Instance.IconFor(i.IconSource));
         }
     });
 
@@ -719,7 +739,8 @@ public partial class DockWindow : OverlayWindow
         if (!S.DockAutoHide || _fullScreenHidden) return;
         Win32.GetCursorPos(out var p);
         bool onScreen = p.X >= _screen.Bounds.Left && p.X < _screen.Bounds.Right;
-        bool atEdge = onScreen && p.Y >= _screen.Bounds.Bottom - 2;
+        // 8 DIP, not 2 px: a window's resize border (4-8 px) covers the last pixels of the screen, so the pointer rarely lands on them.
+        bool atEdge = onScreen && p.Y >= _screen.Bounds.Bottom - Math.Max(2, (int)Math.Round(RevealBandDip * _scale));
         int plateTopPx = _winTopPx + (int)((WindowHeightDip - BottomMargin - PlateHeight - 20) * _scale);
 
         // Nothing to make room for (empty desktop, everything minimized): keep the Dock showing.
@@ -834,7 +855,7 @@ public partial class DockWindow : OverlayWindow
         // The File Explorer icon opens Finder while Win+E does (Settings → General).
         if (SettingsStore.Current.FinderOnWinE && it.Pin?.Target is { } pinTarget && string.Equals(System.IO.Path.GetFileName(pinTarget), "explorer.exe", StringComparison.OrdinalIgnoreCase))
         {
-            PearUI.Finder.FinderWindow.ShowOrActivate();
+            PearUI.Finder.FinderWindow.DockClick();
             return;
         }
 

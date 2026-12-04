@@ -1,6 +1,6 @@
 # PearUI Privacy Policy
 
-**Last updated: 2 December 2026**
+**Last updated: 3 December 2026**
 
 PearUI is a free, open-source desktop shell for Windows (a menu bar, Dock, search, All Apps, Control Center, Stage Manager, a terminal and keyboard shortcuts). It is made by Guru Swarupa and its source code is public at <https://github.com/guruswarupa/PearUI>.
 
@@ -41,6 +41,7 @@ PearUI contacts the internet only in these cases. It sends no account informatio
 | **Choosing the WhiteSur icon style** (Settings → Dock → App Icons, or Icon → WhiteSur Icon in All Apps) | The list of icon names in the WhiteSur theme, then the picture file of each icon that matches one of your apps. The matching is done on your PC. Your list of apps is not sent, but each picture file requested is named after an icon, so GitHub can see which of those icons were fetched | GitHub (`api.github.com`, `raw.githubusercontent.com`) |
 | **Searching macOSicons** (only when you turn on "Pick real macOS icons by hand", add your own API key and press Search in the icon picker) | Your API key and the words you searched for (by default the app's name); then the pictures of the icons shown or chosen | macOSicons (`api.macosicons.com`, `s3-new.macosicons.com`) |
 | **Calendar** (only after you add a calendar link) | The calendar file at the private link you pasted (Google, Outlook, iCloud…). The link is kept encrypted for your Windows account and the events are only read | The calendar service the link belongs to (for example Google) |
+| **Speed Test widget** (only when you click a Speed Test widget on the desktop; it never runs by itself) | A few small requests to measure delay, a download of up to 25 MB and an upload of 8 MB of empty data. No account information, no device identifier and none of your files are sent | Cloudflare (`speed.cloudflare.com`) |
 | **Searching the web from PearUI search** (only when you choose "Search the web") | Your search words are sent by your default web browser to Bing | Bing, through your browser |
 | **Opening a link** such as a sponsor page or the project page | The page you opened | Your default web browser |
 
@@ -50,6 +51,7 @@ Like any web request, these reveal your IP address and a program name (`PearUI`)
 - wsrv.nl (image resizing): <https://wsrv.nl>
 - macOSicons: <https://macosicons.com>
 - Microsoft (Bing): <https://privacy.microsoft.com/privacystatement>
+- Cloudflare (Speed Test widget): <https://www.cloudflare.com/privacypolicy/>
 
 ## Permissions on your PC
 

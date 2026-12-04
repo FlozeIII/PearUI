@@ -148,7 +148,13 @@ public sealed class WindowHookInjector : IDisposable
 
         var excluded = new StringBuilder(";");
         foreach (var name in s.WindowControlsExcludedApps ?? new List<string>())
-            if (!string.IsNullOrWhiteSpace(name)) excluded.Append(name.Trim().ToLowerInvariant()).Append(';');
+        {
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            // The hook compares the exact exe file name, but people write "Steam" as well as "steam.exe".
+            string n = name.Trim().ToLowerInvariant();
+            excluded.Append(n).Append(';');
+            if (!n.EndsWith(".exe")) excluded.Append(n).Append(".exe;");
+        }
         string list = excluded.Length > 1 ? excluded.ToString() : "";
         if (list.Length >= ExcludedChars) list = list[..(ExcludedChars - 1)];
 
@@ -312,7 +318,10 @@ public sealed class WindowHookInjector : IDisposable
         if (string.IsNullOrEmpty(exeName)) return false;
         if (BuiltInExcluded.Contains(exeName)) return true;
         var excluded = SettingsStore.Current.WindowControlsExcludedApps;
-        return excluded != null && excluded.Any(e => string.Equals(e?.Trim(), exeName, StringComparison.OrdinalIgnoreCase));
+        if (excluded == null) return false;
+        string stem = Path.GetFileNameWithoutExtension(exeName);
+        // "steam" and "steam.exe" both name steam.exe
+        return excluded.Any(e => { var n = e?.Trim(); return !string.IsNullOrEmpty(n) && (string.Equals(n, exeName, StringComparison.OrdinalIgnoreCase) || string.Equals(n, stem, StringComparison.OrdinalIgnoreCase)); });
     }
 
     /// <summary>Same check for a window, by its process.</summary>

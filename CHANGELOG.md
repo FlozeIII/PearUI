@@ -2,7 +2,29 @@
 
 All notable changes to PearUI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.6.7] - 2026-12-04
+
+### Added
+- **Efficiency mode.** Settings → General → "Efficiency mode": *With Energy Saver* (the default), *Always* or *Off*. While it is on, PearUI refreshes the menu bar every 15 seconds instead of 3, checks windows, the Dock edge and Hot Corners less often, refreshes widgets at most every 10 seconds, skips window animations, treats motion as reduced, and asks Windows to run it as an efficient background process (EcoQoS, low memory priority). With Energy Saver it follows Windows' own Energy Saver switch, also while plugged in. *Measured* on one laptop over 30 seconds of idle desktop: PearUI used 37% fewer CPU cycles with the mode on, and drew 22 frames instead of 96. The setting is `EfficiencyMode` (`Auto`, `On`, `Off`) in settings.json.
+- The Efficiency mode text is translated into the same 15 languages as other recent additions (unreviewed by native speakers).
+
+### Changed
+- **PearUI does less work while the desktop is idle**, with or without Efficiency mode. *Why:* a per-task profile showed the idle cost came from a few checks that repeated work whose answer had not changed. *What changed:*
+  - Hot Corners skip their check while the pointer has not moved, and read the display layout once (again when it changes) instead of on every tick (6% of PearUI's idle CPU to under 1%).
+  - The microphone and camera indicator reads Windows' privacy settings only when they change, watched through the registry, with a re-read every 30 seconds in case a change is missed (2% to 0.2%).
+  - The menu bar's network icon is updated when Windows reports a network change, with the same 30-second safety re-read (3% to 0.4%). Control Center and About This PC still read the network directly.
+  - The volume icon asks the sound device once per refresh instead of twice (1.2% to 0.7%).
+- **PearUI goes back to normal priority after start-up.** It still starts at high priority so the desktop is ready quickly, and drops to normal 30 seconds later, once start-up work is done.
+
+### Fixed
+- **One failing start-up step no longer leaves PearUI running with no menu bar or Dock.** *Why:* an error in any part of start-up (a hook, a widget, a setting) stopped everything after it, so the process stayed alive with nothing on screen (issue #63). Each step now runs on its own, and a failing one is written to `error.log` with its name.
+- **The auto-hide Dock appears when you push the pointer to the bottom edge, also over a window's resize border.** *Why:* the reveal band was 2 pixels thick and the resize border of a window at the bottom of the screen took the pointer first (#65). The band is now 8 DIP.
+- **The excluded apps list (Window controls) matches names the way you type them.** `notepad`, `Notepad` and `notepad.exe` all exclude Notepad, in the overlay buttons and in the buttons added inside apps. *Not changed:* buttons are still drawn on maximized windows (#54).
+- **Widgets stay under your apps and keep their place.** After Show Desktop a widget no longer stays on top of the next app you open, and widgets no longer shift under the menu bar after a restart or when the display layout changes; they are placed again once Windows has settled.
+- **The minimize and restore genie plays for windows that did not start with it.** *Why:* the effect needs a picture of the window, and a minimized window cannot be photographed, so windows minimized another way (or never in front) just flashed back. PearUI now keeps a picture of up to 8 recent windows while they are visible, and keeps it after a restore.
+- **Finder has the genie too.** The yellow button, a click on its Dock icon and the first opening from the Dock all play it. Clicking the Finder Dock icon while Finder is in front now minimizes it into the Dock; clicking again brings it back. Opening Finder in other ways (Win+E) shows it without the effect.
+- **About This PC → Network no longer lists filter drivers as adapters.** *Why:* with USB tethering, Windows lists each filter bound to the phone's adapter (WFP, QoS Packet Scheduler, Native MAC Layer) as its own interface, which filled the tab with duplicate "Ethernet connection" cards.
+- **Opening PearUI again while it is running shows Settings.** *Why:* the running copy was asked to open Settings, but the call failed (`TargetParameterCountException` in the error log) and nothing appeared. A test now catches this kind of call.
 
 ## [1.6.6] - 2026-12-03
 

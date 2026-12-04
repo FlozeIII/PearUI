@@ -36,6 +36,9 @@ internal abstract class WidgetContent
     /// <summary>Reads the current values and shows them.</summary>
     public abstract void Update(DateTime now);
 
+    /// <summary>The widget was clicked (pressed and released without being dragged).</summary>
+    public virtual void OnClick() { }
+
     /// <summary>The widget's window closed: drop work that is still running.</summary>
     public virtual void Dispose() { }
 

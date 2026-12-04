@@ -39,7 +39,14 @@ internal static class GlassChrome
         {
             (Color.FromRgb(0xFF, 0x5F, 0x57), Color.FromRgb(0x4D, 0x00, 0x00), "M3.6,3.6 L8.4,8.4 M8.4,3.6 L3.6,8.4", false, close),
             (Color.FromRgb(0xFE, 0xBC, 0x2E), Color.FromRgb(0x99, 0x57, 0x00), "M3,6 L9,6", false,
-                canMinimize ? () => Window.GetWindow(host)?.SetCurrentValue(Window.WindowStateProperty, WindowState.Minimized) : null),
+                canMinimize ? () =>
+                {
+                    // Into the Dock with the genie, like other apps' windows.
+                    var w = Window.GetWindow(host);
+                    if (w == null) return;
+                    var h = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+                    if (h != IntPtr.Zero) PearUI.WindowControls.WindowAnimator.Minimize(h); else w.WindowState = WindowState.Minimized;
+                } : null),
             (Color.FromRgb(0x28, 0xC8, 0x40), Color.FromRgb(0x00, 0x65, 0x00), "M3.4,3.4 L7.2,3.4 L3.4,7.2 Z M8.6,8.6 L4.8,8.6 L8.6,4.8 Z", true, toggleMaximize),
         };
 

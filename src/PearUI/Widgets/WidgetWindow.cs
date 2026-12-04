@@ -42,6 +42,7 @@ internal sealed class WidgetWindow : OverlayWindow
     /// <summary>True while the widget sits above other windows because the desktop was brought forward (Show Desktop).</summary>
     public bool Raised { get; private set; }
     public bool IsClosed { get; private set; }
+    public bool IsDragging => _dragging;
 
     private bool _down, _dragging;
     private Win32.POINT _pressCursor;
@@ -156,6 +157,7 @@ internal sealed class WidgetWindow : OverlayWindow
         _dragging = false;
         if (IsMouseCaptured) ReleaseMouseCapture();
         if (moved) WidgetHost.Instance.Drop(this);
+        else Body.OnClick();
     }
 
     // ---------- menu ----------
