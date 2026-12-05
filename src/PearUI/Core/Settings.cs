@@ -109,7 +109,7 @@ public class AppSettings
     public string MacIconsMonth { get; set; } = "";
     public int MacIconsSearches { get; set; }
     /// <summary>Shake the mouse and the pointer grows so it is easy to find.</summary>
-    public bool ShakeToFindCursor { get; set; } = true;
+    public bool ShakeToFindCursor { get; set; }   // off unless the user turns it on
     /// <summary>Press Space on a selected file in File Explorer or on the desktop to preview it.</summary>
     public bool QuickLook { get; set; } = true;
     /// <summary>Alt+Tab shows the macOS app switcher (one icon per app) instead of the Windows window switcher.</summary>
