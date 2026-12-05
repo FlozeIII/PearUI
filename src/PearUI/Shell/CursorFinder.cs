@@ -39,7 +39,7 @@ public sealed class CursorFinder
     private static readonly uint[] SystemCursorIds =
         { 32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650 };
 
-    private const double MaxScale = 3.6;
+    private const double MaxScale = 2.4;   // how many times bigger the pointer grows when shaken
     private const int Pad = 150; // device pixels the overlay extends around the pointer's hot spot
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(12) };
