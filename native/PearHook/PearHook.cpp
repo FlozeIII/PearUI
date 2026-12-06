@@ -582,19 +582,23 @@ void Paint(Lights* L, int x, int y)
             }
     }
 
-    // Match the window's rounded outer corner when the strip covers caption buttons.
+    // Match the window's rounded outer corner when the strip covers caption buttons, staying inside Windows 11's DWM border
+    // (1px at 100% DPI, 2px at 150%/200% DPI, symmetric on top and side edges).
     int pref = 0;
     if (m.cover && !IsZoomed(L->owner) && SUCCEEDED(DwmGetWindowAttribute(L->owner, DWMWA_WINDOW_CORNER_PREFERENCE, &pref, sizeof(pref))) && pref != 1)
     {
         float rad = (pref == 3 ? 4.0f : 8.0f) * m.s;                  // 3 = the small curve some apps ask for
-        float ccx = m.w - rad, ccy = rad - 1;                         // the curve's centre, in the strip's own pixels
+        int border = (int)(m.s + 0.5f);                               // 1px @100%, 2px @150%/200%
+        if (border < 1) border = 1;
+        float cutRad = rad - (float)border;                           // leave the native DWM corner border untouched
+        float ccx = m.w - (rad - border), ccy = rad - border;         // the curve's centre, in the strip's own pixels
         for (int j = 0; j < (int)(rad + 2) && j < m.h; ++j)
             for (int i = (int)(ccx - 1); i < m.w; ++i)
             {
                 if (i < 0) continue;
                 float dx = i + 0.5f - ccx, dy = j + 0.5f - ccy;
                 if (dx <= 0 || dy >= 0) continue;
-                float cov = Clamp01(rad + 0.5f - Sqrt(dx * dx + dy * dy));
+                float cov = Clamp01(cutRad + 0.5f - Sqrt(dx * dx + dy * dy));
                 if (cov >= 1) continue;
                 int column = m.right ? i : m.w - 1 - i;
                 BYTE* p = px + j * stride + column * 4;
@@ -774,8 +778,13 @@ void Reposition(Lights* L, bool resample = false)
         ShowWindow(L->overlay, SW_HIDE);
         return;
     }
-    int x = m.right ? fb.right - m.w : fb.left + (m.cover ? 0 : 1);
-    int y = fb.top + (m.replace ? 1 : 0);
+    bool zoomed = IsZoomed(L->owner);
+    int border = (int)(m.s + 0.5f);
+    if (border < 1) border = 1;
+    int insetX = (!zoomed && m.cover) ? border : 0;
+    int insetY = m.replace ? ((!zoomed && m.cover) ? border : 1) : 0;
+    int x = m.right ? fb.right - m.w - insetX : fb.left + (m.cover ? insetX : 1);
+    int y = fb.top + insetY;
     // An app that draws its own bar is measured on screen, whatever the layout: on the left too the strip has to be as tall as the bar,
     // or the dots sit below its middle (a compact bar such as Discord's is only ~22 DIPs). The look is next to the app's own buttons:
     // inside the strip's inner edge when it covers them, left of where they are when the strip is on the other side.
@@ -813,12 +822,20 @@ int ButtonAt(Lights* L, int mx, int my)
 
 UINT g_animMsg;
 
-// Hands a close / minimise to PearUI so it can animate it. False when PearUI can't (not running, animations off): the caller then acts itself.
+// Hands a close / minimise to PearUI's message window so it can animate it.
+// Uses SendMessageTimeoutW with an explicit acknowledgement (return value 1): if PearUI is busy, closing, or declines
+// the request, the caller falls back immediately to WM_CLOSE / SW_MINIMIZE so a button click never silently drops.
 bool AskPearToAnimate(HWND owner, int button)
 {
-    if (!g_block || g_ownerGone || !g_block->animThread) return false;
+    if (!g_block || g_ownerGone || !g_block->animHwnd) return false;
+    HWND receiver = (HWND)(UINT_PTR)g_block->animHwnd;
+    if (!IsWindow(receiver)) return false;
     if (!g_animMsg) g_animMsg = RegisterWindowMessageW(PEAR_ANIMATE_MSG);
-    return g_animMsg && PostThreadMessageW(g_block->animThread, g_animMsg, (WPARAM)owner, (LPARAM)button) != 0;
+    DWORD_PTR handled = 0;
+    return g_animMsg &&
+        SendMessageTimeoutW(receiver, g_animMsg, (WPARAM)owner, (LPARAM)button,
+                            SMTO_ABORTIFHUNG | SMTO_NORMAL, 80, &handled) != 0 &&
+        handled == 1;
 }
 
 void Press(Lights* L, int button)
