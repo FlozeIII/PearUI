@@ -139,7 +139,8 @@ public class WidgetLayoutTests
     public void Kinds_and_sizes_are_recognised()
     {
         Assert.True(WidgetLayout.IsKnownKind("Battery"));
-        Assert.False(WidgetLayout.IsKnownKind("Weather"));
+        Assert.True(WidgetLayout.IsKnownKind("Weather"));
+        Assert.False(WidgetLayout.IsKnownKind("Toaster"));
         Assert.False(WidgetLayout.IsKnownKind(null));
         Assert.Equal("Medium", WidgetLayout.NormalizeSize("Medium"));
         Assert.Equal("Small", WidgetLayout.NormalizeSize("Large"));
