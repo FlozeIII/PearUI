@@ -28,13 +28,13 @@ namespace PearUI.WindowControls;
 public sealed class WindowHookInjector : IDisposable
 {
     // The block PearUI publishes for the DLL. Mirrors PearBlock in native/PearHook/Shared.h: keep them in step.
-    private const string BlockName = @"Local\PearUI.WindowControls.v2";
+    private const string BlockName = @"Local\PearUI.WindowControls.v3";
     private const string RefreshMessage = "PearUI.WindowControls.Refresh";
     private const string LightsProp = "PearUI.Lights";
     private const string NewWindowProp = "PearUI.NewWindow";   // keep equal to the one in native/PearHook/PearHook.cpp (Attach)
     private const string AnimateMessage = "PearUI.WindowControls.Animate";   // PEAR_ANIMATE_MSG
-    private const string OverlayTitle = "PearUI Window Buttons v19";   // keep equal to PEAR_OVERLAY_TITLE in native/PearHook/Shared.h
-    private const int BlockSize = 1048, AnimThreadOffset = 1044, BlockVersion = 2, ExcludedChars = 512;
+    private const string OverlayTitle = "PearUI Window Buttons v23";   // keep equal to PEAR_OVERLAY_TITLE in native/PearHook/Shared.h
+    private const int BlockSize = 1056, AnimHwndOffset = 1048, BlockVersion = 3, ExcludedChars = 512;
     private const int WH_GETMESSAGE = 3;
 
     private readonly IntPtr _module;
@@ -43,6 +43,7 @@ public sealed class WindowHookInjector : IDisposable
     private readonly uint _animMsg;
     private readonly MemoryMappedFile _file;
     private readonly MemoryMappedViewAccessor _block;
+    private readonly System.Windows.Interop.HwndSource _animSource;      // message-only HWND receiving PEAR_ANIMATE_MSG
     private readonly Dictionary<uint, IntPtr> _hooks = new();           // UI thread id -> hook handle
     private readonly Dictionary<uint, bool> _processOk = new();          // process id -> may we hook it (cached)
     private readonly bool _selfElevated;
@@ -75,28 +76,42 @@ public sealed class WindowHookInjector : IDisposable
             _block.Write(16, (uint)Environment.ProcessId);
             _selfElevated = IsElevated(System.Diagnostics.Process.GetCurrentProcess().Handle);
 
-            // The in-app buttons post this to the UI thread to have PearUI animate a close/minimise and then do it. Written last, so the DLL only
-            // sees a thread that is ready.
+            // The in-app buttons send PEAR_ANIMATE_MSG to a dedicated message-only window instead of PostThreadMessage,
+            // so modal loops never drop it and the DLL receives an immediate acknowledgement before skipping its own fallback.
             _animMsg = Win32.RegisterWindowMessage(AnimateMessage);
-            System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage += OnThreadMessage;
-            _block.Write(AnimThreadOffset, GetCurrentThreadId());
+            var hp = new System.Windows.Interop.HwndSourceParameters("PearUI.WindowControls.Receiver")
+            {
+                ParentWindow = new IntPtr(-3),   // HWND_MESSAGE
+                WindowStyle = 0,
+                Width = 0,
+                Height = 0,
+            };
+            _animSource = new System.Windows.Interop.HwndSource(hp);
+            _animSource.AddHook(OnAnimMessage);
+            _block.Write(AnimHwndOffset, (ulong)_animSource.Handle.ToInt64());
             Available = true;
         }
         catch { /* no native part: PearUI's own overlay carries on alone */ }
     }
 
-    private void OnThreadMessage(ref System.Windows.Interop.MSG msg, ref bool handled)
+    private IntPtr OnAnimMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (_animMsg == 0 || msg.message != _animMsg) return;
+        if (_animMsg == 0 || (uint)msg != _animMsg) return IntPtr.Zero;
         handled = true;
-        var hwnd = msg.wParam;
-        // Only windows that carry our buttons.
-        if (!Win32.IsWindow(hwnd) || !IsHandledByHook(hwnd)) return;
-        if ((int)msg.lParam == 0) WindowAnimator.Close(hwnd);
-        else WindowAnimator.Minimize(hwnd);
+        var target = wParam;
+        if (!_on || !Win32.IsWindow(target)) return IntPtr.Zero;
+        int button = (int)lParam;
+        // Dispatch asynchronously so SendMessageTimeoutW in the target app returns immediately without stalling it.
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher == null) return IntPtr.Zero;
+        dispatcher.BeginInvoke(() =>
+        {
+            if (!Win32.IsWindow(target)) return;
+            if (button == 0) WindowAnimator.Close(target);
+            else WindowAnimator.Minimize(target);
+        });
+        return new IntPtr(1);
     }
-
-    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
 
     /// <summary>True when the window already has buttons from inside its app, so PearUI's overlay must not draw a second set.</summary>
     public static bool IsHandledByHook(IntPtr hwnd) => hwnd != IntPtr.Zero && GetProp(hwnd, LightsProp) != IntPtr.Zero;
@@ -147,6 +162,9 @@ public sealed class WindowHookInjector : IDisposable
         if (!(s.WindowControlsEnabled && s.InjectWindowControls)) { TurnOff(); return; }
 
         var excluded = new StringBuilder(";");
+        // The DLL also reads this list: a copy already loaded in an app must let go of these even if the C# side
+        // would no longer inject into them.
+        foreach (var name in BuiltInExcluded) excluded.Append(name.ToLowerInvariant()).Append(';');
         foreach (var name in s.WindowControlsExcludedApps ?? new List<string>())
         {
             if (string.IsNullOrWhiteSpace(name)) continue;
@@ -162,6 +180,7 @@ public sealed class WindowHookInjector : IDisposable
         list.CopyTo(0, chars, 0, list.Length);
         _block.WriteArray(20, chars, 0, ExcludedChars);
         _block.Write(12, s.WindowControlsPosition switch { "Left" => 0, "Right" => 1, _ => 2 });
+        if (_animSource != null) _block.Write(AnimHwndOffset, (ulong)_animSource.Handle.ToInt64());
         _block.Write(8, 1);
 
         if (!_on)
@@ -373,6 +392,7 @@ public sealed class WindowHookInjector : IDisposable
         _on = false;
         WindowTracker.Instance.AppsChanged -= Sweep;
         StopWatchingNewWindows();
+        try { _block.Write(AnimHwndOffset, 0ul); } catch { }
         _block.Write(8, 0);
         foreach (var tid in _hooks.Keys) PostThreadMessage(tid, _refreshMsg, IntPtr.Zero, IntPtr.Zero);
 
@@ -387,8 +407,8 @@ public sealed class WindowHookInjector : IDisposable
     public void Dispose()
     {
         if (!Available) return;
-        try { _block.Write(AnimThreadOffset, 0u); } catch { }   // the in-app buttons act on their own again
-        System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage -= OnThreadMessage;
+        try { _block.Write(AnimHwndOffset, 0ul); } catch { }   // the in-app buttons act on their own again
+        try { _animSource?.RemoveHook(OnAnimMessage); _animSource?.Dispose(); } catch { }
         if (_on)
         {
             _on = false;
