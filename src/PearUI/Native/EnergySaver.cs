@@ -17,6 +17,20 @@ internal static class EnergySaver
     private static extern int NtUpdateWnfStateData(ref ulong stateName, ref uint buffer, uint length, IntPtr typeId,
         IntPtr explicitScope, uint matchingChangeStamp, int checkStamp);
 
+    [DllImport("kernel32.dll")]
+    private static extern bool GetSystemPowerStatus(out SystemPowerStatus status);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SystemPowerStatus
+    {
+        public byte ACLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;   // 1 = Windows Energy Saver is actively engaged right now
+        public uint BatteryLifeTime;
+        public uint BatteryFullLifeTime;
+    }
+
     public static SaverState Read()
     {
         try
@@ -30,6 +44,22 @@ internal static class EnergySaver
         {
             return SaverState.Unknown;
         }
+    }
+
+    /// <summary>
+    /// Whether Windows Energy Saver is actually active right now (not merely armed for battery use).
+    /// WNF_PO_ENERGY_SAVER_OVERRIDE_V2 can stay 1 while plugged in on AC, whereas GetSystemPowerStatus.SystemStatusFlag
+    /// reflects whether Energy Saver is genuinely engaged.
+    /// </summary>
+    public static SaverState ReadEffective()
+    {
+        try
+        {
+            if (GetSystemPowerStatus(out var st))
+                return st.SystemStatusFlag != 0 ? SaverState.On : SaverState.Off;
+        }
+        catch { }
+        return Read();
     }
 
     /// <summary>Switches Energy Saver and reads it back; true only when Windows now reports the state asked for.</summary>
