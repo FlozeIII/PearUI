@@ -320,7 +320,7 @@ public static class ShellIcons
             try
             {
                 using var fs = System.IO.File.OpenRead(picked);
-                var dec = new PngBitmapDecoder(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                var dec = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
                 var fr = dec.Frames[0];
                 fr.Freeze();
                 var even = Normalize(fr);   // picked icons come with different margins: bring them to one size
