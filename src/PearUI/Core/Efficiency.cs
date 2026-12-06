@@ -33,7 +33,7 @@ public static class Efficiency
         bool auto = mode != "On" && mode != "Off";
         // Only "Auto" needs Energy Saver's state, so only "Auto" keeps the watch running.
         if (auto) { if (!_watch.IsEnabled) _watch.Start(); } else _watch.Stop();
-        bool active = EfficiencyPolicy.IsActive(mode, auto ? EnergySaver.Read() : SaverState.Unknown);
+        bool active = EfficiencyPolicy.IsActive(mode, auto ? EnergySaver.ReadEffective() : SaverState.Unknown);
         if (active == Active) return;
         Active = active;
         ProcessPower.SetEfficient(active);
