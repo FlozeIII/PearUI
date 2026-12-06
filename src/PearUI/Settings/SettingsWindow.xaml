@@ -501,6 +501,8 @@
                             <CheckBox x:Name="DockAutoHide" Content="Automatically hide and show the Dock"/>
                             <Separator/>
                             <CheckBox x:Name="DockShowRunningApps" Content="Show running apps that aren't in the Dock"/>
+                            <Separator/>
+                            <CheckBox x:Name="DockShowMissionControl" Content="Show a Mission Control button in the Dock (opens Task View, Win+Tab)"/>
                         </StackPanel>
                     </Border>
 

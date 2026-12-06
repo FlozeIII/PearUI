@@ -170,6 +170,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         StageManagerEnabled.IsChecked = PearUI.StageManager.StageManager.Instance.Enabled;
         StageStripOnlyAtEdge.IsChecked = S.StageStripOnlyAtEdge;
         DockShowAllApps.IsChecked = S.DockShowAllApps;
+        DockShowMissionControl.IsChecked = S.DockShowMissionControl;
         ShelfEnabledBox.IsChecked = S.ShelfEnabled;
         ShelfEdgeTabBox.IsChecked = S.ShelfEdgeTab;
         WidgetsEnabledBox.IsChecked = S.WidgetsEnabled;
@@ -278,6 +279,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(LauncherEnabled, v => S.LauncherEnabled = v);
         Bool(LauncherSearchFiles, v => S.LauncherSearchFiles = v);
         Bool(DockShowAllApps, v => S.DockShowAllApps = v);
+        Bool(DockShowMissionControl, v => S.DockShowMissionControl = v);
         LanguageBox.SelectionChanged += (_, _) =>
         {
             if (_loading || LanguageBox.SelectedItem is not ComboBoxItem item) return;
