@@ -145,8 +145,10 @@ internal static class IconStyles
         };
         if (dlg.ShowDialog() == true)
         {
-            try { MacIcons.ApplyLocalFile(source, dlg.FileName); }
+            bool ok = false;
+            try { ok = MacIcons.ApplyLocalFile(source, dlg.FileName); }
             catch { }
+            if (!ok) MessageBox.Show("That file couldn't be used as an icon. Pick a .png, .ico, .jpg, .webp or an .icns that contains a PNG image.", "PearUI", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 }

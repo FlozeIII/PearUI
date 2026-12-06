@@ -321,7 +321,7 @@ public static class ShellIcons
             {
                 using var fs = System.IO.File.OpenRead(picked);
                 var dec = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                var fr = dec.Frames[0];
+                var fr = dec.Frames.OrderByDescending(f => f.PixelWidth * f.PixelHeight).First();   // an .ico holds several sizes: take the largest
                 fr.Freeze();
                 var even = Normalize(fr);   // picked icons come with different margins: bring them to one size
                 if (useCache) Cache[key] = even;
