@@ -68,6 +68,7 @@ public sealed class CursorFinder
     public void Stop()
     {
         _timer.Stop();
+        StopFrames();
         Shrink(immediate: true);
         RestoreRealCursor();
     }
@@ -156,7 +157,30 @@ public sealed class CursorFinder
         }
         else if (_grown && now - _lastShakeMs > 450) Shrink(false);
 
-        if (_grown || _shrinking) Follow(p); // keep following the mouse while it shrinks back
+        if (!_grown && !_shrinking) StopFrames();
+    }
+
+    // The big pointer is moved once per drawn frame, so it tracks the mouse at the display's own refresh rate
+    // (the 12 ms detection timer is rounded by Windows to ~15.6 ms and would make it step on a 120/144 Hz screen).
+    private bool _framing;
+
+    private void StartFrames()
+    {
+        if (_framing) return;
+        _framing = true;
+        CompositionTarget.Rendering += OnFrame;
+    }
+
+    private void StopFrames()
+    {
+        if (!_framing) return;
+        _framing = false;
+        CompositionTarget.Rendering -= OnFrame;
+    }
+
+    private void OnFrame(object sender, EventArgs e)
+    {
+        if ((_grown || _shrinking) && Win32.GetCursorPos(out var p)) Follow(p);
     }
 
     // ---------- the grown pointer ----------
@@ -188,6 +212,7 @@ public sealed class CursorFinder
         _shrinking = false;
         _overlay.Show();
         Follow(p);
+        StartFrames();
         HideRealCursor(); // after the shape has been copied
         Animate(MaxScale, 180, EasingMode.EaseOut);
     }

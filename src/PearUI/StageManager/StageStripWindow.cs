@@ -50,7 +50,7 @@ public sealed class StageStripWindow : OverlayWindow
         Closed += (_, _) =>
         {
             _tick.Stop();
-            _thumbTimer.Stop();
+            CompositionTarget.Rendering -= OnThumbFrame;
             foreach (var c in _cards.Values) DropThumb(c);
             _manager.StripChanged -= OnStripChanged;
         };
@@ -207,8 +207,9 @@ public sealed class StageStripWindow : OverlayWindow
     // ===================== live pictures for windows without a saved one =====================
     // A window nobody has seen come off the stage (minimized by hand, opened before Stage Manager started) has no saved picture.
     // Instead of its icon, the window itself is shown through Windows' own live window previews.
-    private readonly DispatcherTimer _thumbTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    // Synced once per drawn frame (not on a 16 ms timer, which Windows rounds to ~15.6 ms and so beats against a 120/144 Hz display).
     private bool _thumbTimerHooked;
+    private void OnThumbFrame(object sender, EventArgs e) => SyncThumbs();
 
     private void EnsureThumb(Card card)
     {
@@ -221,7 +222,7 @@ public sealed class StageStripWindow : OverlayWindow
             catch { }
         }
         if (card.Thumb == IntPtr.Zero) return;
-        if (!_thumbTimerHooked) { _thumbTimerHooked = true; _thumbTimer.Tick += (_, _) => SyncThumbs(); _thumbTimer.Start(); }
+        if (!_thumbTimerHooked) { _thumbTimerHooked = true; CompositionTarget.Rendering += OnThumbFrame; }
     }
 
     private static void DropThumb(Card card)

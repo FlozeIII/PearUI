@@ -53,8 +53,20 @@ internal static class Motion
     /// WPF animations run at 60 frames a second unless told otherwise, which looks steppy on 120, 144 or 240 Hz screens.
     /// Call once at start-up, before any animation is created.
     /// </summary>
+    [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint ms);
+    [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint ms);
+
     public static void Init()
     {
+        // Windows wakes timers only every ~15.6 ms by default, so a 16 ms DispatcherTimer or a Task.Delay-paced step lands unevenly
+        // against a 120/144/240 Hz display. Ask for 1 ms ticks for the life of the app.
+        try
+        {
+            if (timeBeginPeriod(1) == 0)
+                AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { timeEndPeriod(1); } catch { } };
+        }
+        catch { }
+
         try
         {
             System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(
