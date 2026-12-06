@@ -328,6 +328,17 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
+                                <TextBlock Text="Weather widget city" VerticalAlignment="Center"/>
+                                <TextBox x:Name="WeatherCityBox" Grid.Column="1" Width="200" Padding="6,3" VerticalAlignment="Center"
+                                         Background="{DynamicResource Brush.GlassCard}" Foreground="{DynamicResource Brush.Text}" BorderBrush="{DynamicResource Brush.Separator}"/>
+                            </Grid>
+                            <TextBlock Style="{StaticResource Hint}" Text="For example London or Austin. Only the city name is sent, to Open-Meteo, and only while a Weather widget is on the desktop."/>
+                            <Separator/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
                                 <TextBlock Text="Put every widget back at the top right of the main display" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
                                 <Button x:Name="WidgetsResetButton" Grid.Column="1" Content="Reset positions" Style="{StaticResource FlatButton}" VerticalAlignment="Center"/>
                             </Grid>
@@ -407,6 +418,13 @@
                         <StackPanel>
                             <CheckBox x:Name="ShowBatteryPercent" Content="Show battery percentage"/>
                             <Separator/>
+                            <CheckBox x:Name="ExternalStatusItemsBox" Content="Show status items from other programs"/>
+                            <WrapPanel IsEnabled="{Binding IsChecked, ElementName=ExternalStatusItemsBox}" Margin="0,2,0,8">
+                                <Button x:Name="ExternalOpenFolderButton" Content="Open folder" Style="{StaticResource FlatButton}" Margin="0,0,8,0"/>
+                                <Button x:Name="ExternalExampleButton" Content="Create example script" Style="{StaticResource FlatButton}"/>
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource Hint}" Text="Programs can describe a short text for the bar in a .json file in %LOCALAPPDATA%\PearUI\widgets. Clicking one opens its link (for example myapp://toggle)."/>
+                            <Separator/>
                             <CheckBox x:Name="ClipboardHistoryBox" Content="Clipboard history (kept until you clear it)"/>
                             <CheckBox x:Name="ClipboardImagesBox" Content="Keep copied images" Margin="22,4,0,0"
                                       IsEnabled="{Binding IsChecked, ElementName=ClipboardHistoryBox}"/>
@@ -461,8 +479,8 @@
                                     <TextBlock Text="Square" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <Slider x:Name="DockCornerRadius" Style="{StaticResource PlainSlider}" Minimum="0" Maximum="50" TickFrequency="1"/>
                                     <TextBlock Text="Round" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="8,0,12,0"/>
-                                    <Button x:Name="DockCapsule" Content="Capsule" Margin="0,0,6,0" Click="DockCapsule_Click"/>
-                                    <Button x:Name="DockCornerDefault" Content="Default" Click="DockCornerDefault_Click"/>
+                                    <Button Style="{StaticResource FlatButton}" x:Name="DockCapsule" Content="Capsule" Margin="0,0,6,0" Click="DockCapsule_Click"/>
+                                    <Button Style="{StaticResource FlatButton}" x:Name="DockCornerDefault" Content="Default" Click="DockCornerDefault_Click"/>
                                 </StackPanel>
                             </Grid>
                             <Separator/>
@@ -483,6 +501,8 @@
                             <CheckBox x:Name="DockAutoHide" Content="Automatically hide and show the Dock"/>
                             <Separator/>
                             <CheckBox x:Name="DockShowRunningApps" Content="Show running apps that aren't in the Dock"/>
+                            <Separator/>
+                            <CheckBox x:Name="DockShowMissionControl" Content="Show a Mission Control button in the Dock (opens Task View, Win+Tab)"/>
                         </StackPanel>
                     </Border>
 

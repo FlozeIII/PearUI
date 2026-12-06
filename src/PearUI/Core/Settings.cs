@@ -71,6 +71,8 @@ public class AppSettings
     public int MenuBarRevealDelayMs { get; set; } = 120;
     /// <summary>With auto-hide on: width at each top corner where the pointer does not bring the bar back. 0 = the whole edge works.</summary>
     public int MenuBarCornerIgnoreWidth { get; set; }
+    /// <summary>Show status items that other programs describe in %LOCALAPPDATA%\PearUI\widgets\*.json. Off until the user opts in.</summary>
+    public bool ExternalStatusItems { get; set; }
     public bool ClockShowSeconds { get; set; }
     public bool ClockShowDate { get; set; } = true;
     public bool Clock24Hour { get; set; }
@@ -143,6 +145,8 @@ public class AppSettings
     public double DockMagnifiedSize { get; set; } = 80;
     public bool DockAutoHide { get; set; } = true;
     public bool DockShowRunningApps { get; set; } = true;
+    /// <summary>A Mission Control button in the Dock that opens Windows Task View (Win+Tab). Off until the user adds it.</summary>
+    public bool DockShowMissionControl { get; set; }
     public List<PinnedApp> PinnedApps { get; set; }
 
     // Launcher
@@ -179,6 +183,8 @@ public class AppSettings
 
     // Desktop: widgets
     public bool WidgetsEnabled { get; set; }
+    /// <summary>The place the Weather widget shows (a city name). Empty = the widget asks for one. Only the name is sent, to Open-Meteo.</summary>
+    public string WeatherCity { get; set; } = "";
     /// <summary>The widgets on the desktop and where they sit (fractions of the work area, so they survive DPI and resolution changes).</summary>
     public List<PearUI.Widgets.WidgetPlacement> Widgets { get; set; } = new();
 

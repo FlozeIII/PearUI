@@ -37,6 +37,12 @@ public partial class SettingsWindow : Shell.OverlayWindow
         InitializeComponent();
         if (Loc.Current == "he")
             SettingsPages.FlowDirection = FlowDirection.RightToLeft;
+        // On a small or high-DPI screen the fixed 1060x680 is taller than the work area, and CenterScreen
+        // then puts the title bar above the top edge where it can't be reached or dragged (issue #66).
+        var work = SystemParameters.WorkArea;
+        MaxWidth = work.Width; MaxHeight = work.Height;
+        Width = Math.Min(Width, work.Width); Height = Math.Min(Height, work.Height);
+        MinWidth = Math.Min(640, work.Width); MinHeight = Math.Min(420, work.Height);
         Topmost = false;          // an ordinary window, not an overlay
         ShowInTaskbar = true;
         ToolWindow = false;
@@ -130,6 +136,8 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Clock24Hour.IsChecked = S.Clock24Hour;
         ClockCentered.IsChecked = S.ClockCentered;
         ShowBatteryPercent.IsChecked = S.ShowBatteryPercent;
+        WeatherCityBox.Text = S.WeatherCity ?? "";
+        ExternalStatusItemsBox.IsChecked = S.ExternalStatusItems;
         ClipboardHistoryBox.IsChecked = S.ClipboardHistory;
         ClipboardImagesBox.IsChecked = S.ClipboardImages;
         MenuBarShowNotifications.IsChecked = S.MenuBarShowNotifications;
@@ -162,6 +170,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         StageManagerEnabled.IsChecked = PearUI.StageManager.StageManager.Instance.Enabled;
         StageStripOnlyAtEdge.IsChecked = S.StageStripOnlyAtEdge;
         DockShowAllApps.IsChecked = S.DockShowAllApps;
+        DockShowMissionControl.IsChecked = S.DockShowMissionControl;
         ShelfEnabledBox.IsChecked = S.ShelfEnabled;
         ShelfEdgeTabBox.IsChecked = S.ShelfEdgeTab;
         WidgetsEnabledBox.IsChecked = S.WidgetsEnabled;
@@ -220,7 +229,12 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(ClockShowSeconds, v => S.ClockShowSeconds = v);
         Bool(Clock24Hour, v => S.Clock24Hour = v);
         Bool(ClockCentered, v => S.ClockCentered = v);
+        WeatherCityBox.TextChanged += (_, _) => { if (_loading) return; S.WeatherCity = WeatherCityBox.Text.Trim(); Changed(); };
         Bool(ShowBatteryPercent, v => S.ShowBatteryPercent = v);
+        ExternalStatusItemsBox.Click += (_, _) => { if (ExternalStatusItemsBox.IsChecked == true) MenuBar.MenuBarWindow.EnsureSampleFile(); };
+        ExternalOpenFolderButton.Click += (_, _) => MenuBar.MenuBarWindow.OpenExternalItemsFolder();
+        ExternalExampleButton.Click += (_, _) => MenuBar.MenuBarWindow.OpenExternalItemsFolder(MenuBar.MenuBarWindow.CreateExampleScript());
+        Bool(ExternalStatusItemsBox, v => S.ExternalStatusItems = v);
         Bool(ClipboardHistoryBox, v => S.ClipboardHistory = v);
         Bool(ClipboardImagesBox, v => S.ClipboardImages = v);
         Bool(MenuBarShowNotifications, v => S.MenuBarShowNotifications = v);
@@ -265,6 +279,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(LauncherEnabled, v => S.LauncherEnabled = v);
         Bool(LauncherSearchFiles, v => S.LauncherSearchFiles = v);
         Bool(DockShowAllApps, v => S.DockShowAllApps = v);
+        Bool(DockShowMissionControl, v => S.DockShowMissionControl = v);
         LanguageBox.SelectionChanged += (_, _) =>
         {
             if (_loading || LanguageBox.SelectedItem is not ComboBoxItem item) return;

@@ -323,6 +323,7 @@ public sealed class WidgetHost
         "Network" => new NetworkWidget(size),
         "SpeedTest" => new SpeedTestWidget(size),
         "Uptime" => new UptimeWidget(size),
+        "Weather" => new WeatherWidget(size),
         _ => null,
     };
 

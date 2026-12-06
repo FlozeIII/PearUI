@@ -16,7 +16,7 @@ namespace PearUI.Core;
 public static class TrayActivator
 {
     private const string HostClass = "Electron_NotifyIconHostWindow";
-    private const uint WM_APP = 0x8000, WM_LBUTTONUP = 0x0202;
+    private const uint WM_APP = 0x8000, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONDBLCLK = 0x0203;
     private static readonly IntPtr HWND_MESSAGE = new(-3);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -27,7 +27,9 @@ public static class TrayActivator
     /// True when the program at <paramref name="exePath"/> has a tray icon host and a click was sent to it: the caller must not start the
     /// program again. False when there is nothing to click (not running, not an Electron app), so the caller opens the program as usual.
     /// </summary>
-    public static bool TryRestore(string exePath)
+    public static bool TryRestore(string exePath) => PostTrayClick(exePath, WM_LBUTTONDOWN);
+
+    private static bool PostTrayClick(string exePath, uint mouseMessage)
     {
         if (string.IsNullOrEmpty(exePath)) return false;
         try
@@ -38,10 +40,11 @@ public static class TrayActivator
                 Win32.GetWindowThreadProcessId(host, out uint pid);
                 string path = Win32.GetProcessPath(pid);
                 if (path == null || !SameProgram(path, exePath)) continue;
-                // Electron's host window gets (WM_APP + 1, wParam = the icon's number, lParam = the mouse message), the same as a real click.
-                // Its icons are numbered from 1; a number it does not know is ignored.
-                foreach (int id in new[] { 1, 2 })
-                    sent |= PostMessage(host, WM_APP + 1, new IntPtr(id), new IntPtr(WM_LBUTTONUP));
+                // Electron's NotifyIconHost::WndProc handles (WM_APP + 1, wParam = icon_id, lParam = WM_LBUTTONDOWN / WM_LBUTTONDBLCLK);
+                // WM_LBUTTONUP is ignored by Electron. Icon IDs start at kBaseIconId = 2 and increment on recreation (QQ uses 3+);
+                // unknown IDs are ignored immediately.
+                for (int id = 1; id <= 8; id++)
+                    sent |= PostMessage(host, WM_APP + 1, new IntPtr(id), new IntPtr(mouseMessage));
             }
             return sent;
         }
@@ -102,6 +105,8 @@ public static class TrayActivator
             {
                 await Task.Delay(250);
                 if (HasVisibleWindow(exePath)) return;
+                // Some Electron apps only listen to 'double-click' rather than 'click'.
+                if (i == 2) PostTrayClick(exePath, WM_LBUTTONDBLCLK);
             }
             if (ui != null && fallback != null) ui.BeginInvoke(fallback);
         });
