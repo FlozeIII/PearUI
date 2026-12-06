@@ -145,6 +145,8 @@ public class AppSettings
     public double DockMagnifiedSize { get; set; } = 80;
     public bool DockAutoHide { get; set; } = true;
     public bool DockShowRunningApps { get; set; } = true;
+    /// <summary>A Mission Control button in the Dock that opens Windows Task View (Win+Tab). Off until the user adds it.</summary>
+    public bool DockShowMissionControl { get; set; }
     public List<PinnedApp> PinnedApps { get; set; }
 
     // Launcher

@@ -18,7 +18,7 @@ namespace PearUI.Dock;
 /// <summary>The dock: pinned + running apps, Downloads and Recycle Bin, with magnification and bounce.</summary>
 public partial class DockWindow : OverlayWindow
 {
-    private enum Kind { App, Separator, Downloads, Trash, AllApps }
+    private enum Kind { App, Separator, Downloads, Trash, AllApps, MissionControl }
 
     private sealed class Item
     {
@@ -275,6 +275,8 @@ public partial class DockWindow : OverlayWindow
         }
         if (S.DockShowAllApps)
             list.Insert(Math.Min(1, list.Count), new Item { Kind = Kind.AllApps, Key = "allapps", Name = "All Apps" });
+        if (S.DockShowMissionControl)
+            list.Insert(Math.Min(S.DockShowAllApps ? 2 : 1, list.Count), new Item { Kind = Kind.MissionControl, Key = "missioncontrol", Name = "Mission Control" });
 
         if (S.DockShowRunningApps)
         {
@@ -408,6 +410,7 @@ public partial class DockWindow : OverlayWindow
             };
 
             if (it.Kind == Kind.AllApps) img.Source = AllAppsPicture();
+            else if (it.Kind == Kind.MissionControl) img.Source = AllApps.MissionControlIcon.Create();
             else LoadIconAsync(img, AppCatalog.Instance.IconFor(it.IconSource)); // link-style apps (Steam games) have separate icon files
         }
         _views[it.Key] = v;
@@ -634,7 +637,7 @@ public partial class DockWindow : OverlayWindow
             NameTip.Visibility = Visibility.Collapsed;
             return;
         }
-        NameTipText.Text = hovered.Kind is Kind.AllApps or Kind.Downloads or Kind.Trash ? Loc.T(hovered.Name) : hovered.Name;
+        NameTipText.Text = hovered.Kind is Kind.AllApps or Kind.MissionControl or Kind.Downloads or Kind.Trash ? Loc.T(hovered.Name) : hovered.Name;
         if (_dropHot != null && _dropHot == hovered) UpdateTooltipFor(hovered); // "Move to Recycle Bin" etc.
         NameTip.Visibility = Visibility.Visible;
         NameTip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -850,6 +853,7 @@ public partial class DockWindow : OverlayWindow
             case Kind.Downloads: ToggleDownloadsStack(it); return;
             case Kind.Trash: PearUI.Finder.FinderWindow.OpenTrash(); return;
             case Kind.AllApps: App.Instance.ToggleAllApps(); return;
+            case Kind.MissionControl: Shell.Features.MissionControl(); return;
         }
 
         // The File Explorer icon opens Finder while Win+E does (Settings → General).
@@ -931,6 +935,12 @@ public partial class DockWindow : OverlayWindow
                 m.Items.Add(new Separator());
                 Add("Remove from Dock", () => { S.DockShowAllApps = false; SettingsStore.Save(); });
                 IconStyles.AddMenuItems(m.Items, "All Apps", null, IconStyles.AllAppsKey);
+                break;
+
+            case Kind.MissionControl:
+                Add("Open", () => Shell.Features.MissionControl());
+                m.Items.Add(new Separator());
+                Add("Remove from Dock", () => { S.DockShowMissionControl = false; SettingsStore.Save(); });
                 break;
 
             case Kind.Downloads:
