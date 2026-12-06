@@ -99,7 +99,7 @@ public sealed class WindowHookInjector : IDisposable
         if (_animMsg == 0 || (uint)msg != _animMsg) return IntPtr.Zero;
         handled = true;
         var target = wParam;
-        if (!_on || !Win32.IsWindow(target)) return IntPtr.Zero;
+        if (!_on || !Win32.IsWindow(target) || !IsHandledByHook(target)) return IntPtr.Zero;   // not ours: no ACK, the DLL acts itself
         int button = (int)lParam;
         // Dispatch asynchronously so SendMessageTimeoutW in the target app returns immediately without stalling it.
         var dispatcher = System.Windows.Application.Current?.Dispatcher;

@@ -128,16 +128,16 @@ internal static class MacIcons
 
 
     /// <summary>Copies a user-picked local icon image (.icns, .png, .ico, .jpg, .webp) into PearUI's icon store and applies it (no API key needed).</summary>
-    public static void ApplyLocalFile(string source, string pickedPath)
+    public static bool ApplyLocalFile(string source, string pickedPath)
     {
-        if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(pickedPath) || !File.Exists(pickedPath)) return;
+        if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(pickedPath) || !File.Exists(pickedPath)) return false;
         byte[] bytes = File.ReadAllBytes(pickedPath);
-        if (bytes.Length < 64 || bytes.Length > 32_000_000) return;
+        if (bytes.Length < 64 || bytes.Length > 32_000_000) return false;
         string ext = Path.GetExtension(pickedPath).ToLowerInvariant();
         if (ext == ".icns" || (bytes.Length >= 8 && bytes[0] == (byte)'i' && bytes[1] == (byte)'c' && bytes[2] == (byte)'n' && bytes[3] == (byte)'s'))
         {
             bytes = ExtractPngFromIcns(bytes);
-            if (bytes == null) return;
+            if (bytes == null) return false;
             ext = ".png";
         }
         if (string.IsNullOrEmpty(ext)) ext = ".png";
@@ -147,6 +147,7 @@ internal static class MacIcons
         if (!File.Exists(saved)) File.WriteAllBytes(saved, bytes);
         SettingsStore.Current.MacIconsEnabled = true;
         Apply(source, saved);
+        return true;
     }
 
     /// <summary>Extracts the largest embedded PNG frame from an Apple .icns container (macOSicons.com's default download format).</summary>
