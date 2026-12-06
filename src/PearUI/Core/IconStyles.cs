@@ -122,11 +122,31 @@ internal static class IconStyles
         Item("Big Sur Tile", !picked && own == BigSur, () => SetFor(source, BigSur));
         Item("WhiteSur Icon (Big Sur tile if it has none)", !picked && own is WhiteSur or Mixed, async () =>
         {
-            await WhiteSurIcons.EnsureOneAsync(name, exe, source);
-            SetFor(source, WhiteSur);
+            try
+            {
+                await WhiteSurIcons.EnsureOneAsync(name, exe, source);
+                SetFor(source, WhiteSur);
+            }
+            catch { /* network unavailable or timed out: leave the existing icon untouched */ }
         });
         root.Add(new Separator());
+        Item("Choose Local Icon (ICNS / PNG)…", picked, () => Application.Current?.Dispatcher.BeginInvoke(() => PickLocalIcon(source)));
         Item(MacIcons.Ready ? "macOS Icon…" : "macOS Icon… (add a key in Settings → Dock)", picked,
             () => PearUI.Settings.MacIconPickerWindow.ShowFor(name, source, null), MacIcons.Ready);
+    }
+
+    private static void PickLocalIcon(string source)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Choose an icon file",
+            Filter = "Icon / Image files (*.icns;*.png;*.ico;*.jpg;*.jpeg;*.webp)|*.icns;*.png;*.ico;*.jpg;*.jpeg;*.webp|All files (*.*)|*.*",
+            InitialDirectory = System.IO.Directory.Exists(DownloadsSource) ? DownloadsSource : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            try { MacIcons.ApplyLocalFile(source, dlg.FileName); }
+            catch { }
+        }
     }
 }

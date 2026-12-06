@@ -853,6 +853,7 @@ internal static class LocZh
         ["Writes/sec:"] = "每秒写入：",
         ["Zoom"] = "缩放",
         ["macOS Icon…"] = "macOS 图标…",
+        ["Choose Local Icon (ICNS / PNG)…"] = "选择本地图标（ICNS / PNG）…",
         ["macOS Icon… (add a key in Settings → Dock)"] = "macOS 图标…（在“设置 → 程序坞”中添加密钥）",
         ["svchost.exe splitting"] = "svchost.exe 拆分",
         ["{0} Help"] = "{0} 帮助",

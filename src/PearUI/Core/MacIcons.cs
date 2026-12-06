@@ -127,6 +127,55 @@ internal static class MacIcons
     }
 
 
+    /// <summary>Copies a user-picked local icon image (.icns, .png, .ico, .jpg, .webp) into PearUI's icon store and applies it (no API key needed).</summary>
+    public static void ApplyLocalFile(string source, string pickedPath)
+    {
+        if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(pickedPath) || !File.Exists(pickedPath)) return;
+        byte[] bytes = File.ReadAllBytes(pickedPath);
+        if (bytes.Length < 64 || bytes.Length > 32_000_000) return;
+        string ext = Path.GetExtension(pickedPath).ToLowerInvariant();
+        if (ext == ".icns" || (bytes.Length >= 8 && bytes[0] == (byte)'i' && bytes[1] == (byte)'c' && bytes[2] == (byte)'n' && bytes[3] == (byte)'s'))
+        {
+            bytes = ExtractPngFromIcns(bytes);
+            if (bytes == null) return;
+            ext = ".png";
+        }
+        if (string.IsNullOrEmpty(ext)) ext = ".png";
+        Directory.CreateDirectory(Folder);
+        string name = "local-" + Convert.ToHexString(SHA1.HashData(bytes))[..16] + ext;
+        string saved = Path.Combine(Folder, name);
+        if (!File.Exists(saved)) File.WriteAllBytes(saved, bytes);
+        SettingsStore.Current.MacIconsEnabled = true;
+        Apply(source, saved);
+    }
+
+    /// <summary>Extracts the largest embedded PNG frame from an Apple .icns container (macOSicons.com's default download format).</summary>
+    private static byte[] ExtractPngFromIcns(byte[] data)
+    {
+        if (data.Length < 16 || data[0] != (byte)'i' || data[1] != (byte)'c' || data[2] != (byte)'n' || data[3] != (byte)'s')
+            return null;
+        byte[] best = null;
+        int pos = 8;
+        while (pos + 8 <= data.Length)
+        {
+            int len = (data[pos + 4] << 24) | (data[pos + 5] << 16) | (data[pos + 6] << 8) | data[pos + 7];
+            if (len < 8 || pos + len > data.Length) break;
+            int offset = pos + 8, payloadLen = len - 8;
+            if (payloadLen > 16
+                && data[offset] == 0x89 && data[offset + 1] == 0x50 && data[offset + 2] == 0x4E && data[offset + 3] == 0x47
+                && data[offset + 4] == 0x0D && data[offset + 5] == 0x0A && data[offset + 6] == 0x1A && data[offset + 7] == 0x0A)
+            {
+                if (best == null || payloadLen > best.Length)
+                {
+                    best = new byte[payloadLen];
+                    Buffer.BlockCopy(data, offset, best, 0, payloadLen);
+                }
+            }
+            pos += len;
+        }
+        return best;
+    }
+
     /// <summary>Uses the downloaded icon for the app, or the app's own icon again when <paramref name="file"/> is null.</summary>
     public static void Apply(string source, string file)
     {

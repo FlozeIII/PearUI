@@ -1005,6 +1005,9 @@ public partial class DockWindow : OverlayWindow
                     Add("Quit", () => WindowTracker.QuitApp(run));
                     Add("Force Quit", () => WindowTracker.ForceQuitApp(run));
                 }
+                string iconSrc = !string.IsNullOrEmpty(it.IconSource) ? AppCatalog.Instance.IconFor(it.IconSource) : exe;
+                if (!string.IsNullOrEmpty(iconSrc))
+                    IconStyles.AddMenuItems(m.Items, it.Name, exe, iconSrc);
                 break;
         }
 
