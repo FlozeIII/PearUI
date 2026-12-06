@@ -2,17 +2,25 @@
 
 All notable changes to PearUI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.6.8] - 2026-12-06
 
 ### Added
 - **Mission Control button in the Dock** (#74). Settings → Dock → "Show a Mission Control button in the Dock" (off by default) adds a button next to All Apps that opens Windows Task View, the same as Win+Tab. Right-click it to remove it.
 - **Status items from other programs** (#73). Settings → Menu Bar → "Show status items from other programs" (off by default). A program writes a small JSON file to `%LOCALAPPDATA%\PearUI\widgets` and its text appears in the menu bar, like SwiftBar or Waybar: `{ "id": "metor", "text": "¥41.41", "tooltip": "AI Quota Monitor", "status": "ok", "onClickCommand": "metor://toggle" }`. `status` is `ok`, `warn` or `error`. The folder is re-read every few seconds. Clicking opens `onClickCommand`, which must be a URI (`app://…` or `https://…`); program paths, command lines and `file:` links are refused because any program can write to that folder. Items can be moved, dragged and hidden like the built-in ones. Up to 20 files, 16 KB each, text cut at 40 characters. The setting has an **Open folder** button, a **Create example script** button (a PowerShell script that shows the CPU load), and a `sample.json` template that is placed in the folder (it stays hidden until its text is filled in).
-
-
 - **Weather widget.** Add it from Settings → Desktop → Widgets, then type a city in "Weather widget city". Shows the temperature, conditions and today's high and low; Medium adds the next three days. Click it to refresh. Data comes from Open-Meteo (no account or key); only the city name is sent, at most every 20 minutes and only while the widget is on the desktop. Fahrenheit is used where the region is not metric.
+- **Control Center quick tiles.** A row of tiles for Screenshot, Record, Airplane mode, Hotspot, Location and Night Light. "Edit Controls" adds, removes and reorders them, and the choice is saved in settings. Airplane mode turns the radios off and back on, Hotspot uses Windows' tethering, and Location and Night Light open their Settings pages.
+
+### Changed
+- **Buttons have capsule corners** in Settings and the other windows (#80, #81), like macOS 26 buttons. The Dock's "Capsule" and "Default" corner buttons now match.
+- **Control Center has a floating macOS 26 look**: rounder glass cards with a bright edge and soft shadows, with no panel behind them.
+- **Shake to find cursor is off by default** for new installs (turn it on in Settings), and the pointer grows to 2.4 times its size instead of 3.6 (#72). Settings you already saved are kept.
 
 ### Fixed
 - The Settings window no longer opens taller than the screen, which left its title bar out of reach on small or high-DPI displays (#66).
+- **Apps that close to the tray (such as QQ) now come back with one click in Background apps** instead of opening a second copy after 3 seconds (#76, thanks to FlozeIII; follow-up to #51). PearUI now sends the click Electron actually listens for, tries more tray icon numbers, and sends a double-click if no window shows within about a second.
+- **The window buttons fit the title bar of apps like Discord** whose bar and page share a colour and are split by a thin line: the strip that covers the app's own buttons is now measured down to that line (#69, thanks to speed-spin).
+- **The strip over an app's own window buttons stays in front** when the app reorders its window (#70, thanks to speed-spin).
+- **The green button shows "restore" (arrows pointing in) on a maximized window** and "expand" on one that can still grow (#71).
 
 ## [1.6.7] - 2026-12-04
 
