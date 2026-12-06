@@ -37,6 +37,12 @@ public partial class SettingsWindow : Shell.OverlayWindow
         InitializeComponent();
         if (Loc.Current == "he")
             SettingsPages.FlowDirection = FlowDirection.RightToLeft;
+        // On a small or high-DPI screen the fixed 1060x680 is taller than the work area, and CenterScreen
+        // then puts the title bar above the top edge where it can't be reached or dragged (issue #66).
+        var work = SystemParameters.WorkArea;
+        MaxWidth = work.Width; MaxHeight = work.Height;
+        Width = Math.Min(Width, work.Width); Height = Math.Min(Height, work.Height);
+        MinWidth = Math.Min(640, work.Width); MinHeight = Math.Min(420, work.Height);
         Topmost = false;          // an ordinary window, not an overlay
         ShowInTaskbar = true;
         ToolWindow = false;
