@@ -328,6 +328,17 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
+                                <TextBlock Text="Weather widget city" VerticalAlignment="Center"/>
+                                <TextBox x:Name="WeatherCityBox" Grid.Column="1" Width="200" Padding="6,3" VerticalAlignment="Center"
+                                         Background="{DynamicResource Brush.GlassCard}" Foreground="{DynamicResource Brush.Text}" BorderBrush="{DynamicResource Brush.Separator}"/>
+                            </Grid>
+                            <TextBlock Style="{StaticResource Hint}" Text="For example London or Austin. Only the city name is sent, to Open-Meteo, and only while a Weather widget is on the desktop."/>
+                            <Separator/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
                                 <TextBlock Text="Put every widget back at the top right of the main display" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
                                 <Button x:Name="WidgetsResetButton" Grid.Column="1" Content="Reset positions" Style="{StaticResource FlatButton}" VerticalAlignment="Center"/>
                             </Grid>

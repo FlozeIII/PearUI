@@ -25,7 +25,7 @@ To do its job, PearUI uses some information that stays on your device. None of i
 | **Icon and wallpaper caches** | So icons and wallpapers load quickly | `%LOCALAPPDATA%\PearUI\` |
 | **Error log** | To help fix crashes. It stays on your PC and is never sent automatically | `%APPDATA%\PearUI\error.log` |
 
-Desktop widgets (clock, calendar, battery and system stats) read what they show from Windows on your PC. They add no network requests: the calendar widget shows events from the calendar links you already added, fetched as described under [Network requests](#network-requests).
+Desktop widgets (clock, calendar, battery and system stats) read what they show from Windows on your PC. They add no network requests (the Weather and Speed Test widgets are the exceptions, listed below): the calendar widget shows events from the calendar links you already added, fetched as described under [Network requests](#network-requests).
 
 PearUI never records from your camera or microphone and does not read your contacts or location. It only checks whether a camera or microphone is in use (and by which app) to show the menu bar indicators, and it can switch them off for you when you ask. The calendar feature reads only the calendar links you add yourself.
 
@@ -41,6 +41,7 @@ PearUI contacts the internet only in these cases. It sends no account informatio
 | **Choosing the WhiteSur icon style** (Settings → Dock → App Icons, or Icon → WhiteSur Icon in All Apps) | The list of icon names in the WhiteSur theme, then the picture file of each icon that matches one of your apps. The matching is done on your PC. Your list of apps is not sent, but each picture file requested is named after an icon, so GitHub can see which of those icons were fetched | GitHub (`api.github.com`, `raw.githubusercontent.com`) |
 | **Searching macOSicons** (only when you turn on "Pick real macOS icons by hand", add your own API key and press Search in the icon picker) | Your API key and the words you searched for (by default the app's name); then the pictures of the icons shown or chosen | macOSicons (`api.macosicons.com`, `s3-new.macosicons.com`) |
 | **Calendar** (only after you add a calendar link) | The calendar file at the private link you pasted (Google, Outlook, iCloud…). The link is kept encrypted for your Windows account and the events are only read | The calendar service the link belongs to (for example Google) |
+| **Weather widget** (only while a Weather widget is on the desktop and you set a city; refreshed at most every 20 minutes) | The city name you typed, then the coordinates the service returned for it. No account information and no device identifier | Open-Meteo (`geocoding-api.open-meteo.com`, `api.open-meteo.com`) |
 | **Speed Test widget** (only when you click a Speed Test widget on the desktop; it never runs by itself) | A few small requests to measure delay, a download of up to 25 MB and an upload of 8 MB of empty data. No account information, no device identifier and none of your files are sent | Cloudflare (`speed.cloudflare.com`) |
 | **Searching the web from PearUI search** (only when you choose "Search the web") | Your search words are sent by your default web browser to Bing | Bing, through your browser |
 | **Opening a link** such as a sponsor page or the project page | The page you opened | Your default web browser |
@@ -51,6 +52,7 @@ Like any web request, these reveal your IP address and a program name (`PearUI`)
 - wsrv.nl (image resizing): <https://wsrv.nl>
 - macOSicons: <https://macosicons.com>
 - Microsoft (Bing): <https://privacy.microsoft.com/privacystatement>
+- Open-Meteo (Weather widget): <https://open-meteo.com/en/terms>
 - Cloudflare (Speed Test widget): <https://www.cloudflare.com/privacypolicy/>
 
 ## Permissions on your PC

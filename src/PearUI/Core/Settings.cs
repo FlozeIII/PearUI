@@ -181,6 +181,8 @@ public class AppSettings
 
     // Desktop: widgets
     public bool WidgetsEnabled { get; set; }
+    /// <summary>The place the Weather widget shows (a city name). Empty = the widget asks for one. Only the name is sent, to Open-Meteo.</summary>
+    public string WeatherCity { get; set; } = "";
     /// <summary>The widgets on the desktop and where they sit (fractions of the work area, so they survive DPI and resolution changes).</summary>
     public List<PearUI.Widgets.WidgetPlacement> Widgets { get; set; } = new();
 
