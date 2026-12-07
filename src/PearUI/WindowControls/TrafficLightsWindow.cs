@@ -35,6 +35,10 @@ public sealed class TrafficLightsWindow : OverlayWindow
         Title = "PearUI Window Controls";
         Width = W;
         Height = BarH;
+        // Never appear at a default (often the middle of the screen) before Follow has placed the strip.
+        WindowStartupLocation = System.Windows.WindowStartupLocation.Manual;
+        Left = -20000;
+        Top = -20000;
         // Alpha 1 keeps the whole strip clickable between the dots.
         Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
 
@@ -79,7 +83,16 @@ public sealed class TrafficLightsWindow : OverlayWindow
         _resample.Tick += (_, _) => { _resample.Stop(); Follow(); };
         // A window can get its buttons from inside its app (WindowHookInjector) a moment after this overlay has already appeared for it,
         // for example a Store window that has just opened. Nothing tells us, so look now and then, and step aside.
-        _handoff.Tick += (_, _) => { if (IsVisible && WindowHookInjector.IsHandledByHook(_target)) Follow(); };
+        _handoff.Tick += (_, _) =>
+        {
+            if (!IsVisible) return;
+            // The target can close (or stop being the foreground) without a foreground-changed event: re-check, so
+            // the dots never stay behind at the old window's place.
+            if (WindowTracker.Instance.ForegroundWindow != _target || !Win32.IsWindow(_target)
+                || !Win32.IsWindowVisible(_target) || Win32.IsIconic(_target)
+                || WindowHookInjector.IsHandledByHook(_target))
+                Follow();
+        };
     }
 
     private CaptionCoverWindow _cover;
@@ -162,6 +175,14 @@ public sealed class TrafficLightsWindow : OverlayWindow
 
     internal void Follow()
     {
+        var cfg = SettingsStore.Current;
+        // The window-buttons switch hides this overlay. Turning off "Put them inside each app" only turns off the
+        // in-app helper; the simpler overlay on the front window stays, as the settings text says.
+        if (!cfg.WindowControlsEnabled)
+        {
+            HideOverlays();
+            return;
+        }
         _target = WindowTracker.Instance.ForegroundWindow;
         // PearUI's own windows (Finder) draw their own red, yellow and green buttons: a second set over them would double them.
         if (_target != IntPtr.Zero && Win32.GetWindowThreadProcessId(_target, out uint targetPid) != 0 && targetPid == (uint)Environment.ProcessId)
@@ -222,6 +243,15 @@ public sealed class TrafficLightsWindow : OverlayWindow
             HideOverlays();
             return;
         }
+        // A window that draws its own title bar (a browser's tab strip, a WinUI app, Electron) has no standard
+        // caption to put the dots into; overlaying them there looks pasted on, so leave its own buttons alone.
+        // Use the unclipped frame.Top so a maximised or top-aligned standard window is not misclassified when the
+        // menu bar clips r.Top down towards the client area.
+        if (DrawsOwnCaption(_target, frame.Top, barPx))
+        {
+            HideOverlays();
+            return;
+        }
 
         var settings = SettingsStore.Current;
         bool? buttonsRight = CaptionCoverWindow.ButtonsOnRight(_target, s, r, out var bounds);
@@ -249,16 +279,64 @@ public sealed class TrafficLightsWindow : OverlayWindow
             _resample.Start();
         }
         _sampledFor = _target;
-        if (!IsVisible) Show();
         int w = (int)Math.Ceiling(W * s);
         int x = _layout == Layout.Right ? r.Right - w - (int)(4 * s) : r.Left + 1;
         int y = r.Top, h = barPx;   // the strip is the bar itself; its content is centred vertically
         if (bounds.Height > 0 && (_layout == Layout.Right) == right) { y = bounds.Top; h = bounds.Height; }   // the real caption-button area
+        // A maximised window's reported button rectangle hugs the top of the screen, above the row of window controls the app
+        // actually draws, so use the measured bar and centre the dots in it instead.
+        if (Win32.IsZoomed(_target) && barPx > h) { y = r.Top + (barPx - h) / 2; }
+        // Keep the dots inside the part of the title bar that is actually on screen: a maximised window's caption area starts
+        // under the frame hidden behind the menu bar, and buttons peeking out above it look pasted on.
+        if (y < r.Top) { h -= r.Top - y; y = r.Top; }
+        if (y + h > r.Top + barPx) h = r.Top + barPx - y;
+        if (h < 16) { HideOverlays(); return; }
         // Keep the dots on the screen: a window dragged partly off an edge must not carry them away with it.
         var mon = Win32.GetMonitorInfoFor(_target).rcMonitor;
         x = Math.Max(mon.Left, Math.Min(x, mon.Right - w));
         y = Math.Max(mon.Top, Math.Min(y, mon.Bottom - h));
+        // The dots belong on top of their own window: a hidden or covered one (the remote desktop client keeps invisible
+        // session windows whose corner sits in the middle of the screen) would put them over whatever is really in front.
+        // PearUI's own caption cover sits over that very corner, so a window of this process never counts as a cover.
+        var spot = new Win32.POINT { X = x + w / 2, Y = y + h / 2 };
+        IntPtr over = Win32.GetAncestor(Win32.WindowFromPoint(spot), Win32.GA_ROOT);
+        if (over != _target && Win32.GetWindowThreadProcessId(over, out uint overPid) != 0 && overPid != (uint)Environment.ProcessId)
+        {
+            HideOverlays();
+            return;
+        }
+        // Position before revealing so Show() never flashes a frame at the previous target's location.
+        try
+        {
+            double scale = Handle != IntPtr.Zero ? Win32.GetScaleForWindow(Handle) : s;
+            Left = x / scale;
+            Top = y / scale;
+        }
+        catch { }
+        if (Handle != IntPtr.Zero) PlacePx(x, y, w, h);
+        if (!IsVisible) Show();
         PlacePx(x, y, w, h);
+        try { double scale = Win32.GetScaleForWindow(Handle); Left = x / scale; Top = y / scale; } catch { }
+    }
+
+    /// <summary>
+    /// True when the window draws its own title bar. A standard window's client area starts below the caption (the
+    /// non-client title bar); a self-drawn one starts at the top of the window, with only the invisible resize frame
+    /// above it.
+    /// </summary>
+    private static bool DrawsOwnCaption(IntPtr hwnd, int windowTop, int barPx)
+    {
+        // Modern apps that paint their own frame or tab strip. Their title bar is app content, not a caption, so the
+        // Mac dots would sit on top of their tabs/toolbar rather than in a title bar.
+        string cls = Win32.GetClass(hwnd);
+        if (cls is "MSPaintApp" or "ApplicationFrameWindow" or "WinUIDesktopWin32WindowClass"
+            or "Windows.UI.Core.CoreWindow" or "Chrome_WidgetWin_1" or "Chrome_WidgetWin_0"
+            or "CASCADIA_HOSTING_WINDOW_CLASS") return true;
+        // Also catch any other app whose client area starts at the top of the window: there is no non-client
+        // caption above it.
+        var origin = new Win32.POINT { X = 0, Y = 0 };
+        if (!Win32.ClientToScreen(hwnd, ref origin)) return false;
+        return origin.Y - windowTop < barPx * 0.6;
     }
 
     private static bool HasCaption(IntPtr hwnd)
