@@ -59,13 +59,19 @@ public partial class MenuBarWindow
         it.Button.LostMouseCapture += (_, _) => { if (_dragMoved && _dragCandidate == it) DragEnd(it, null); };
         it.Button.PreviewMouseRightButtonDown += (_, e) => e.Handled = true;
         it.Button.ContextMenuOpening += (_, e) => e.Handled = true;
-        // Defer opening past the right-click message cycle so WM_CONTEXTMENU / release doesn't immediately deactivate GlassMenu.
+        // Defer opening past the right-click message cycle and debounce duplicate right-button-up events
+        // (e.g. Precision Touchpad two-finger tap can fire twice ~60ms apart, immediately closing the menu it just opened).
         it.Button.PreviewMouseRightButtonUp += (_, e) =>
         {
             e.Handled = true;
+            long now = Environment.TickCount64;
+            if (now - _lastRightClickTick < 200) return;
+            _lastRightClickTick = now;
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => OpenMenu(it.Button, ItemMenu(it)));
         };
     }
+
+    private long _lastRightClickTick;
 
     private List<GlassMenu.Entry> ItemMenu(StatusItem item)
     {
