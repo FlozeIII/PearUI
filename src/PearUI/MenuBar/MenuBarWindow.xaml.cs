@@ -521,7 +521,7 @@ public partial class MenuBarWindow : OverlayWindow
     private void RefreshInputSource()
     {
         if (!_inputTimerHooked) { _inputTimerHooked = true; _inputTimer.Tick += (_, _) => RefreshInputSource(); }
-        if (InputButton.Visibility != Visibility.Visible || !IsVisible || _autoHidden || _inputBusy) return;
+        if (InputButton.Visibility != Visibility.Visible || !IsVisible || _autoHidden || _openMenu != null || _inputBusy) return;
         IntPtr fg = Win32.GetForegroundWindow();
         if (fg != IntPtr.Zero)
         {

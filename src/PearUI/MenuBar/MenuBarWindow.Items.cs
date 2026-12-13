@@ -57,7 +57,14 @@ public partial class MenuBarWindow
         it.Button.PreviewMouseMove += (_, e) => DragMove(it, e);
         it.Button.PreviewMouseLeftButtonUp += (_, e) => DragEnd(it, e);
         it.Button.LostMouseCapture += (_, _) => { if (_dragMoved && _dragCandidate == it) DragEnd(it, null); };
-        it.Button.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; OpenMenu(it.Button, ItemMenu(it)); };
+        it.Button.PreviewMouseRightButtonDown += (_, e) => e.Handled = true;
+        it.Button.ContextMenuOpening += (_, e) => e.Handled = true;
+        // Defer opening past the right-click message cycle so WM_CONTEXTMENU / release doesn't immediately deactivate GlassMenu.
+        it.Button.PreviewMouseRightButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => OpenMenu(it.Button, ItemMenu(it)));
+        };
     }
 
     private List<GlassMenu.Entry> ItemMenu(StatusItem item)
