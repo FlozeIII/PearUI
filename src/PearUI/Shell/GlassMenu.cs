@@ -19,6 +19,7 @@ public sealed class GlassMenu : OverlayWindow
     private readonly List<(Border Row, Entry Entry)> _rows = new();
     private int _hot = -1;
     private bool _closing;
+    private long _shownAt;
     private GlassMenu _child, _parent;
 
     public event Action MenuClosed;
@@ -47,9 +48,16 @@ public sealed class GlassMenu : OverlayWindow
         // Opening a submenu moves focus to it; the whole chain closes only when none of its menus is active any more.
         Deactivated += (_, _) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
         {
+            if (_closing) return;
             var root = Root();
             for (var m = root; m != null; m = m._child)
                 if (m.IsActive) return;
+            // Right-clicking a WS_EX_NOACTIVATE bar can trigger a transient deactivate right after ShowAt().
+            if (Environment.TickCount64 - root._shownAt < 250)
+            {
+                if (root.Handle != IntPtr.Zero) Win32.ActivateWindow(root.Handle);
+                return;
+            }
             root.CloseMenu();
         });
         PreviewKeyDown += OnKey;
@@ -167,6 +175,7 @@ public sealed class GlassMenu : OverlayWindow
         WindowStartupLocation = WindowStartupLocation.Manual;
         Left = x / s; Top = y / s;
         Win32.SetWindowPos(handle, Win32.HWND_TOPMOST, x, y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
+        _shownAt = Environment.TickCount64;
         Show();
         Win32.SetWindowPos(handle, Win32.HWND_TOPMOST, x, y, 0, 0, Win32.SWP_NOSIZE);
         Win32.ActivateWindow(handle);
