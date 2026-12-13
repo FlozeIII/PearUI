@@ -60,11 +60,20 @@ public partial class MenuBarWindow
         it.Button.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; OpenMenu(it.Button, ItemMenu(it)); };
     }
 
-    private List<GlassMenu.Entry> ItemMenu(StatusItem item) => Menu(
-        Item("Move Left", () => MoveBy(item, -1)),
-        Item("Move Right", () => MoveBy(item, 1)),
-        null,
-        Item("Hide in Menu Bar", () => Hide(item.Key)));
+    private List<GlassMenu.Entry> ItemMenu(StatusItem item)
+    {
+        var entries = new List<GlassMenu.Entry>();
+        if (item.Key == "input")
+        {
+            entries.AddRange(BuildInputMenuEntries());
+            entries.Add(null);
+        }
+        entries.Add(Item("Move Left", () => MoveBy(item, -1)));
+        entries.Add(Item("Move Right", () => MoveBy(item, 1)));
+        entries.Add(null);
+        entries.Add(Item("Hide in Menu Bar", () => Hide(item.Key)));
+        return entries;
+    }
 
     private List<StatusItem> Visible() => _statusItems.Where(i => RightPanel.Children.Contains(i.Button)).OrderBy(i => RightPanel.Children.IndexOf(i.Button)).ToList();
 

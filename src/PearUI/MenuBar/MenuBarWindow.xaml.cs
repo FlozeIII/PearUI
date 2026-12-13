@@ -103,6 +103,7 @@ public partial class MenuBarWindow : OverlayWindow
         _clockTimer.Stop();
         _statusTimer.Stop();
         _fullScreenTimer.Stop();
+        _inputTimer.Stop();
         GameDetector.AboutToActivate -= OnGameAboutToActivate;
         _edgeTimer.Stop();
         CompositionTarget.Rendering -= OnSlideFrame;
@@ -253,6 +254,7 @@ public partial class MenuBarWindow : OverlayWindow
     {
         var app = WindowTracker.Instance.ForegroundApp;
         AppNameText.Text = app?.Name ?? Loc.T("Desktop");
+        if (InputButton.Visibility == Visibility.Visible) RefreshInputSource();
         MenuTitles.Visibility = app != null ? Visibility.Visible : Visibility.Collapsed;
         UpdateMenuProfile(app);   // a browser, File Explorer or VS Code get menus that suit them
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FitMedia));
@@ -508,32 +510,45 @@ public partial class MenuBarWindow : OverlayWindow
     private void Mic_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(MicButton, () => new PrivacyPopup("microphone"));
     private void Camera_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(CameraButton, () => new PrivacyPopup("webcam"));
     // ---------- input method chip (中 / 英 / EN…) ----------
-    private readonly DispatcherTimer _inputTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer _inputTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private IntPtr _inputTarget;      // the window in front that is not PearUI's own (a click on the menu bar must not make the chip read PearUI)
     private bool _inputCanSwitch;
     private bool _inputBusy;
     private bool _inputTimerHooked;
+    private InputSourceState _lastInputState;
+    private bool _hasInputState;
 
     private void RefreshInputSource()
     {
         if (!_inputTimerHooked) { _inputTimerHooked = true; _inputTimer.Tick += (_, _) => RefreshInputSource(); }
-        if (InputButton.Visibility != Visibility.Visible || _inputBusy) return;
+        if (InputButton.Visibility != Visibility.Visible || !IsVisible || _autoHidden || _inputBusy) return;
         IntPtr fg = Win32.GetForegroundWindow();
         if (fg != IntPtr.Zero)
         {
             Win32.GetWindowThreadProcessId(fg, out uint pid);
             if (pid != (uint)Environment.ProcessId) _inputTarget = fg;
         }
+        if (_inputTarget != IntPtr.Zero && !Win32.IsWindow(_inputTarget)) _inputTarget = IntPtr.Zero;
         IntPtr target = _inputTarget;
+        var tsf = InputSource.SnapshotTsf();
         _inputBusy = true;
         // Asking another program's IME can wait a moment when that program is busy: not on the UI thread.
-        _ = Task.Run(() => InputSource.Read(target)).ContinueWith(t =>
+        _ = Task.Run(() => InputSource.Read(target, tsf)).ContinueWith(t =>
         {
             _inputBusy = false;
             if (t.Status != TaskStatus.RanToCompletion) return;
             var state = t.Result;
-            InputText.Text = state.Text;
-            InputButton.ToolTip = (string.IsNullOrEmpty(state.Name) ? "Input method" : state.Name) + (state.CanSwitchMode ? Environment.NewLine + "Click to switch between native and letters" : Environment.NewLine + "Click for keyboard settings");
+            if (!_hasInputState || state != _lastInputState)
+            {
+                _hasInputState = true;
+                _lastInputState = state;
+                InputText.Text = state.Text;
+                InputBadge.Opacity = state.CapsLock ? 1.0 : (state.CanSwitchMode && !state.IsNativeMode ? 0.78 : 0.95);
+                string hint = state.CanSwitchMode
+                    ? "Left-click: switch Chinese/English · Right-click: choose input method"
+                    : "Click: choose input method";
+                InputButton.ToolTip = (string.IsNullOrEmpty(state.Name) ? "Input method" : state.Name) + Environment.NewLine + hint;
+            }
             _inputCanSwitch = state.CanSwitchMode;
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }
@@ -545,7 +560,35 @@ public partial class MenuBarWindow : OverlayWindow
             IntPtr target = _inputTarget;
             _ = Task.Run(() => InputSource.ToggleMode(target)).ContinueWith(_ => RefreshInputSource(), TaskScheduler.FromCurrentSynchronizationContext());
         }
-        else Launch.Settings("regionlanguage");
+        else
+        {
+            OpenMenu(InputButton, BuildInputMenuEntries());
+        }
+    }
+
+    private List<GlassMenu.Entry> BuildInputMenuEntries()
+    {
+        var entries = new List<GlassMenu.Entry>();
+        var tsf = InputSource.SnapshotTsf();
+        IntPtr target = _inputTarget;
+        foreach (var profile in tsf.Profiles)
+        {
+            var p = profile;
+            entries.Add(Item(
+                p.DisplayName,
+                () =>
+                {
+                    InputSource.ActivateProfile(p, target);
+                    var delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+                    delay.Tick += (_, _) => { delay.Stop(); RefreshInputSource(); };
+                    delay.Start();
+                },
+                gesture: p.ShortTag,
+                isChecked: p.IsActive));
+        }
+        if (entries.Count > 0) entries.Add(null);
+        entries.Add(Item("Keyboard Settings…", () => Launch.Settings("regionlanguage")));
+        return entries;
     }
 
     private void Disks_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(DisksButton, () => new DisksPopup());
