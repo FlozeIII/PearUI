@@ -196,76 +196,86 @@ internal static class InputSource
     }
 
     /// <summary>Captures the TSF active profile and enabled profile list. Call from an STA thread (e.g. WPF UI thread).</summary>
-    public static TsfSnapshot SnapshotTsf()
+    public static TsfSnapshot SnapshotTsf(bool forceRefresh = false)
     {
         bool capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
-        object comObj = null;
         try
         {
-            var type = Type.GetTypeFromCLSID(CLSID_TF_InputProcessorProfiles);
-            if (type == null) return new TsfSnapshot(Array.Empty<InputProfile>(), null, capsLock);
-            comObj = Activator.CreateInstance(type);
-            if (comObj is not ITfInputProcessorProfileMgr mgr) return new TsfSnapshot(Array.Empty<InputProfile>(), null, capsLock);
+            // The profile manager and the enabled-profile list (registry reads, enumeration) are cached: the 250ms poll only asks which
+            // profile is active. The list is rebuilt when forced (menu open, foreground change) or every few seconds. UI (STA) thread only.
+            _mgr ??= Activator.CreateInstance(Type.GetTypeFromCLSID(CLSID_TF_InputProcessorProfiles)) as ITfInputProcessorProfileMgr;
+            if (_mgr == null) return new TsfSnapshot(Array.Empty<InputProfile>(), null, capsLock);
             var cat = GUID_TFCAT_TIP_KEYBOARD;
-            bool hasActive = mgr.GetActiveProfile(ref cat, out var activeRaw) == 0 && activeRaw.langid != 0;
+            bool hasActive = _mgr.GetActiveProfile(ref cat, out var activeRaw) == 0 && activeRaw.langid != 0;
 
-            var list = new List<InputProfile>();
-            if (mgr.EnumProfiles(0, out var enumerator) == 0 && enumerator != null)
+            if (forceRefresh || _cachedProfiles == null || Environment.TickCount64 - _cachedAt > 5000)
             {
-                try
-                {
-                    var buf = new TF_INPUTPROCESSORPROFILE[16];
-                    while (enumerator.Next((uint)buf.Length, buf, out uint fetched) == 0 && fetched > 0)
-                    {
-                        for (int i = 0; i < fetched; i++)
-                        {
-                            var p = buf[i];
-                            if ((p.dwFlags & TF_IPP_FLAG_ENABLED) == 0) continue;
-                            if (p.dwProfileType == TF_PROFILETYPE_INPUTPROCESSOR && p.catid != GUID_TFCAT_TIP_KEYBOARD) continue;
-                            if (p.dwProfileType != TF_PROFILETYPE_INPUTPROCESSOR && p.dwProfileType != TF_PROFILETYPE_KEYBOARDLAYOUT) continue;
-
-                            bool isActive = hasActive
-                                ? SameRaw(p, activeRaw)
-                                : (p.dwFlags & TF_IPP_FLAG_ACTIVE) != 0;
-                            string name = ResolveProfileName(p);
-                            var item = new InputProfile(p.dwProfileType, p.langid, p.clsid, p.guidProfile, p.hkl, name, "", isActive);
-                            if (!list.Any(existing => existing.Matches(item)))
-                                list.Add(item);
-                        }
-                    }
-                }
-                finally { Marshal.ReleaseComObject(enumerator); }
+                _cachedProfiles = EnumerateProfiles(_mgr);
+                _cachedAt = Environment.TickCount64;
             }
 
-            // Compute short badge tags once we know how many profiles share each primary language.
-            var counts = list.GroupBy(p => p.PrimaryLanguage).ToDictionary(g => g.Key, g => g.Count());
-            for (int i = 0; i < list.Count; i++)
+            var list = new List<InputProfile>(_cachedProfiles.Count);
+            InputProfile? active = null;
+            foreach (var p0 in _cachedProfiles)
             {
-                var p = list[i];
-                string code = LangCode(p.LangId);
-                string tag = InputSourceLabel.ForProfile(
-                    p.PrimaryLanguage, p.LangId, native: true, code, p.DisplayName,
-                    multipleInLanguage: counts.GetValueOrDefault(p.PrimaryLanguage) > 1,
-                    capsLock: false);
-                list[i] = p with { ShortTag = tag };
+                bool isActive = hasActive && SameRaw(p0, activeRaw);
+                var p = p0 with { IsActive = isActive };
+                list.Add(p);
+                if (isActive) active ??= p;
             }
-
-            InputProfile? active = list.FirstOrDefault(p => p.IsActive);
-            if (active.Value.LangId == 0 && hasActive)
-            {
-                string name = ResolveProfileName(activeRaw);
-                active = new InputProfile(activeRaw.dwProfileType, activeRaw.langid, activeRaw.clsid, activeRaw.guidProfile, activeRaw.hkl, name, "", true);
-            }
-            else if (active.Value.LangId == 0)
-            {
-                active = null;
-            }
+            if (active == null && hasActive)
+                active = new InputProfile(activeRaw.dwProfileType, activeRaw.langid, activeRaw.clsid, activeRaw.guidProfile, activeRaw.hkl, ResolveProfileName(activeRaw), "", true);
 
             return new TsfSnapshot(list, active, capsLock);
         }
-        catch { return new TsfSnapshot(Array.Empty<InputProfile>(), null, capsLock); }
-        finally { if (comObj != null) Marshal.ReleaseComObject(comObj); }
+        catch { _mgr = null; _cachedProfiles = null; return new TsfSnapshot(Array.Empty<InputProfile>(), null, capsLock); }
     }
+
+    private static ITfInputProcessorProfileMgr _mgr;
+    private static List<InputProfile> _cachedProfiles;
+    private static long _cachedAt;
+
+    private static List<InputProfile> EnumerateProfiles(ITfInputProcessorProfileMgr mgr)
+    {
+        var list = new List<InputProfile>();
+        if (mgr.EnumProfiles(0, out var enumerator) == 0 && enumerator != null)
+        {
+            try
+            {
+                var buf = new TF_INPUTPROCESSORPROFILE[16];
+                while (enumerator.Next((uint)buf.Length, buf, out uint fetched) == 0 && fetched > 0)
+                {
+                    for (int i = 0; i < fetched; i++)
+                    {
+                        var p = buf[i];
+                        if ((p.dwFlags & TF_IPP_FLAG_ENABLED) == 0) continue;
+                        if (p.dwProfileType == TF_PROFILETYPE_INPUTPROCESSOR && p.catid != GUID_TFCAT_TIP_KEYBOARD) continue;
+                        if (p.dwProfileType != TF_PROFILETYPE_INPUTPROCESSOR && p.dwProfileType != TF_PROFILETYPE_KEYBOARDLAYOUT) continue;
+                        var item = new InputProfile(p.dwProfileType, p.langid, p.clsid, p.guidProfile, p.hkl, ResolveProfileName(p), "", false);
+                        if (!list.Any(existing => existing.Matches(item))) list.Add(item);
+                    }
+                }
+            }
+            finally { Marshal.ReleaseComObject(enumerator); }
+        }
+
+        // Short badge tags, once we know how many profiles share each primary language.
+        var counts = list.GroupBy(p => p.PrimaryLanguage).ToDictionary(g => g.Key, g => g.Count());
+        for (int i = 0; i < list.Count; i++)
+        {
+            var p = list[i];
+            list[i] = p with
+            {
+                ShortTag = InputSourceLabel.ForProfile(p.PrimaryLanguage, p.LangId, native: true, LangCode(p.LangId), p.DisplayName,
+                    multipleInLanguage: counts.GetValueOrDefault(p.PrimaryLanguage) > 1, capsLock: false)
+            };
+        }
+        return list;
+    }
+
+    private static bool SameRaw(InputProfile a, TF_INPUTPROCESSORPROFILE b) =>
+        a.ProfileType == b.dwProfileType && a.LangId == b.langid
+        && (a.IsIme ? (a.Clsid == b.clsid && a.GuidProfile == b.guidProfile) : a.Hkl == b.hkl);
 
     /// <summary>Activates the chosen input profile for the current session (and posts a layout request for keyboard layouts). Call on an STA thread.</summary>
     public static bool ActivateProfile(InputProfile profile, IntPtr targetHwnd)

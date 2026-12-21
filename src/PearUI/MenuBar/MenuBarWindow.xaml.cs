@@ -254,7 +254,7 @@ public partial class MenuBarWindow : OverlayWindow
     {
         var app = WindowTracker.Instance.ForegroundApp;
         AppNameText.Text = app?.Name ?? Loc.T("Desktop");
-        if (InputButton.Visibility == Visibility.Visible) RefreshInputSource();
+        if (InputButton.Visibility == Visibility.Visible) { InputSource.SnapshotTsf(forceRefresh: true); RefreshInputSource(); }
         MenuTitles.Visibility = app != null ? Visibility.Visible : Visibility.Collapsed;
         UpdateMenuProfile(app);   // a browser, File Explorer or VS Code get menus that suit them
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FitMedia));
@@ -569,7 +569,7 @@ public partial class MenuBarWindow : OverlayWindow
     private List<GlassMenu.Entry> BuildInputMenuEntries()
     {
         var entries = new List<GlassMenu.Entry>();
-        var tsf = InputSource.SnapshotTsf();
+        var tsf = InputSource.SnapshotTsf(forceRefresh: true);
         IntPtr target = _inputTarget;
         foreach (var profile in tsf.Profiles)
         {
