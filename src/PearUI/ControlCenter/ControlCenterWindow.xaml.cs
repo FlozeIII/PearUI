@@ -29,6 +29,8 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         InitializeComponent();
         ApplyTileBrushes();
         BuildQuick();
+        WireRightClickMenu(WifiToggle, (x, y) => Shell.NetworkMenus.ShowWifiMenuAsync(x, y));
+        WireRightClickMenu(BluetoothToggle, (x, y) => Shell.NetworkMenus.ShowBluetoothMenuAsync(x, y));
         ThemeManager.ThemeChanged += () => Dispatcher.BeginInvoke(ApplyTileBrushes); // follow dark/light switches live
         Deactivated += (_, _) => { if ((DateTime.Now - _shownAt).TotalMilliseconds > 150) HidePanel(); };
         _refresh.Tick += async (_, _) => await RefreshAsync(lightweight: true);
@@ -179,6 +181,30 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
     {
         SystemStatus.SetDoNotDisturb(FocusToggle.IsChecked == true);
         FocusSub.Text = FocusToggle.IsChecked == true ? Loc.T("Do Not Disturb") : Loc.T("Off");
+    }
+
+    private long _lastTileRightClickTick;
+
+    private void WireRightClickMenu(FrameworkElement tile, Func<int, int, Task> showMenuAsync)
+    {
+        tile.PreviewMouseRightButtonDown += (_, e) => e.Handled = true;
+        tile.ContextMenuOpening += (_, e) => e.Handled = true;
+        tile.PreviewMouseRightButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            long now = Environment.TickCount64;
+            if (now - _lastTileRightClickTick < 200) return;
+            _lastTileRightClickTick = now;
+
+            var pt = tile.PointToScreen(new Point(0, tile.ActualHeight));
+            int x = (int)pt.X, y = (int)pt.Y + 4;
+            HidePanel();
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, async () =>
+            {
+                try { await showMenuAsync(x, y); }
+                catch { }
+            });
+        };
     }
 
     // ---------- toggles ----------
